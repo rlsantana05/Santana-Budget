@@ -1,0 +1,300 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Apple macOS / iOS Neutral Light Surfaces */
+  --canvas: #F5F5F7;
+  --surface: #FFFFFF;
+  --surface-elevated: #FFFFFF;
+  --surface-nested: #F2F2F7;
+  --surface-subtle: rgba(255, 255, 255, 0.78);
+  --sidebar: rgba(246, 246, 248, 0.80);
+
+  /* Hairline Borders */
+  --border: rgba(0, 0, 0, 0.065);
+  --border-strong: rgba(0, 0, 0, 0.13);
+  --border-subtle: rgba(0, 0, 0, 0.045);
+
+  /* Apple Ink Hierarchy */
+  --text-primary: #1D1D1F;
+  --text-secondary: #6E6E73;
+  --text-tertiary: #8E8E93;
+
+  /* Apple System Colors (Light — optical contrast calibrated) */
+  --accent: #007AFF;
+  --accent-hover: #0066D6;
+  --accent-soft: rgba(0, 122, 255, 0.10);
+  --positive: #1F9D3E;
+  --positive-bg: rgba(40, 205, 65, 0.13);
+  --warning: #C96A00;
+  --warning-bg: rgba(255, 149, 0, 0.13);
+  --danger: #D70015;
+  --danger-bg: rgba(255, 59, 48, 0.11);
+
+  /* Interactive States */
+  --row-hover: rgba(0, 0, 0, 0.028);
+  --row-selected: rgba(0, 122, 255, 0.08);
+  --control-bg: rgba(118, 118, 128, 0.11);
+
+  /* Layered Apple Shadows */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 16px rgba(0, 0, 0, 0.035);
+  --shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  --shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.18), 0 4px 16px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --shadow-popover: 0 14px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --inner-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+}
+
+.dark {
+  /* Matte Obsidian Studio Dark Palette */
+  --canvas: #111113;
+  --surface: #1A1B1E;
+  --surface-elevated: #232529;
+  --surface-nested: #141517;
+  --surface-subtle: rgba(19, 20, 22, 0.86);
+  --sidebar: rgba(22, 23, 26, 0.94);
+
+  /* Subtle Matte Hairlines */
+  --border: rgba(255, 255, 255, 0.065);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --border-subtle: rgba(255, 255, 255, 0.045);
+
+  /* Soft Off-White Studio Ink */
+  --text-primary: #E5E7EB;
+  --text-secondary: #9AA0A6;
+  --text-tertiary: #6B7280;
+
+  /* Studio Luminous Pastel Accents */
+  --accent: #7B9CFF;
+  --accent-hover: #93AEFF;
+  --accent-soft: rgba(123, 156, 255, 0.13);
+  --positive: #4CD98B;
+  --positive-bg: rgba(76, 217, 139, 0.13);
+  --warning: #F5D76E;
+  --warning-bg: rgba(245, 215, 110, 0.13);
+  --danger: #FF7A7A;
+  --danger-bg: rgba(255, 122, 122, 0.14);
+
+  /* Interactive States */
+  --row-hover: rgba(255, 255, 255, 0.032);
+  --row-selected: rgba(123, 156, 255, 0.11);
+  --control-bg: #141517;
+
+  /* Calm Matte Elevation */
+  --shadow-card: 0 2px 14px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.05);
+  --shadow-pill: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+  --shadow-sheet: 0 28px 72px rgba(0, 0, 0, 0.72), 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+  --shadow-popover: 0 18px 44px rgba(0, 0, 0, 0.62), 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+  --inner-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.05);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Prevent iOS Safari zoom on focused inputs */
+@media (max-width: 639px) {
+  input[type='text'],
+  input[type='date'],
+  input[type='month'],
+  input[type='number'],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+.font-display {
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+/* Modern geometric display numerals for hero balances */
+.font-hero-num {
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+
+/* Apple-style tabular numerals: SF Pro Display/Text with tabular-nums, not code monospace */
+.font-mono-num {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.014em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reusable Apple Surface & Material Utilities */
+.apple-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.apple-vibrancy {
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+}
+
+.apple-pill-active {
+  background-color: var(--surface-elevated);
+  box-shadow: var(--shadow-pill);
+}
+
+.apple-glass-btn {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(232, 252, 240, 0.72) 100%
+  );
+  border: 1px solid rgba(31, 157, 62, 0.24);
+  color: var(--positive);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(31, 157, 62, 0.08),
+    0 3px 12px rgba(31, 157, 62, 0.12),
+    0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.apple-glass-btn:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(222, 250, 234, 0.82) 100%
+  );
+  border-color: rgba(31, 157, 62, 0.36);
+  transform: translateY(-0.5px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(31, 157, 62, 0.10),
+    0 6px 18px rgba(31, 157, 62, 0.18),
+    0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.apple-glass-btn:active {
+  transform: scale(0.98);
+}
+
+.dark .apple-glass-btn {
+  background: linear-gradient(
+    180deg,
+    rgba(48, 209, 88, 0.22) 0%,
+    rgba(48, 209, 88, 0.10) 100%
+  );
+  border: 1px solid rgba(48, 209, 88, 0.32);
+  color: #5EE680;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    0 4px 16px rgba(48, 209, 88, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.dark .apple-glass-btn:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(48, 209, 88, 0.30) 0%,
+    rgba(48, 209, 88, 0.15) 100%
+  );
+  border-color: rgba(94, 230, 128, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    0 6px 22px rgba(48, 209, 88, 0.24),
+    0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.apple-transition {
+  transition-property: opacity, transform, background-color, border-color, color, box-shadow;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Ultra-refined macOS overlay scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(142, 142, 147, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(142, 142, 147, 0.45);
+}
+
+@keyframes fadeInScale {
+  from {
+    opacity: 0;
+    transform: scale(0.965) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-sheet {
+  animation: fadeInScale 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes slideUpToast {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast {
+  animation: slideUpToast 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

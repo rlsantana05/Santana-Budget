@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Local SQLite databases (contains personal financial data)
+data/
+
+# Environment & OS files
+.env
+.env.*
+.DS_Store
+*.log

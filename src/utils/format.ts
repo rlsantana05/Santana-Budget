@@ -1,0 +1,127 @@
+export function formatCents(cents: number, options?: { showSign?: boolean; compact?: boolean }): string {
+  const isNegative = cents < 0;
+  const absDollars = Math.abs(cents) / 100;
+
+  let formatted: string;
+  if (options?.compact && absDollars >= 1000) {
+    formatted = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(absDollars);
+  } else {
+    formatted = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(absDollars);
+  }
+
+  if (isNegative) return `-${formatted}`;
+  if (options?.showSign && cents > 0) return `+${formatted}`;
+  return formatted;
+}
+
+export function formatCentsPlain(cents: number): string {
+  return (cents / 100).toFixed(2);
+}
+
+/**
+ * Evaluates a user-typed numeric or arithmetic expression for currency inputs.
+ * Supports:
+ * - Direct numbers: "450", "125.50", "-50"
+ * - Relative expressions when starting with + or - and currentCents is provided: "+50", "-20"
+ * - Arithmetic expressions: "400/2", "120+35.50", "25*4"
+ */
+export function evaluateCurrencyExpression(rawInput: string, currentCents?: number): number | null {
+  const cleaned = rawInput.trim().replace(/[$,\s]/g, '');
+  if (!cleaned) return 0;
+
+  // Check if relative expression like "+50" or "-20.5"
+  if (currentCents !== undefined && /^[+-]\d+(\.\d+)?$/.test(cleaned)) {
+    const delta = Math.round(parseFloat(cleaned) * 100);
+    return currentCents + delta;
+  }
+
+  // Validate safe math characters only
+  if (!/^[\d.+\-*/()]+$/.test(cleaned)) {
+    return null;
+  }
+
+  try {
+    // Safe recursive descent / Function evaluation on strictly validated numeric math string
+    const fn = new Function(`"use strict"; return (${cleaned});`);
+    const result = fn();
+    if (typeof result !== 'number' || !Number.isFinite(result)) {
+      return null;
+    }
+    return Math.round(result * 100);
+  } catch {
+    return null;
+  }
+}
+
+export function parseMonthKey(month: string): { year: number; monthIndex: number } {
+  const [y, m] = month.split('-').map(Number);
+  return { year: y, monthIndex: m - 1 };
+}
+
+export function toMonthKey(year: number, monthIndex: number): string {
+  const d = new Date(year, monthIndex, 1);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+export function addMonths(month: string, delta: number): string {
+  const { year, monthIndex } = parseMonthKey(month);
+  return toMonthKey(year, monthIndex + delta);
+}
+
+export function monthDiff(fromMonth: string, toMonth: string): number {
+  const a = parseMonthKey(fromMonth);
+  const b = parseMonthKey(toMonth);
+  return (b.year - a.year) * 12 + (b.monthIndex - a.monthIndex);
+}
+
+export function formatMonthLabel(month: string, style: 'long' | 'short' = 'long'): string {
+  const { year, monthIndex } = parseMonthKey(month);
+  const d = new Date(year, monthIndex, 1);
+  return d.toLocaleDateString('en-US', {
+    month: style === 'long' ? 'long' : 'short',
+    year: 'numeric',
+  });
+}
+
+export function formatShortDate(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+export function getCurrentMonthKey(): string {
+  const now = new Date();
+  return toMonthKey(now.getFullYear(), now.getMonth());
+}
+
+export function getTodayISO(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getMonthFromDate(dateStr: string): string {
+  return dateStr.slice(0, 7);
+}
+
+export function generateId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}

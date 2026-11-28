@@ -1,0 +1,1217 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  Account,
+  AccountBalances,
+  AccountType,
+  ActiveView,
+  BudgetFilter,
+  BudgetState,
+  Category,
+  CategoryTarget,
+  MonthComputed,
+  ThemeMode,
+  ToastItem,
+  Transaction,
+  TransactionSplit,
+} from '../types/budget';
+import { computeAccountBalances, computeAllMonths } from '../engine/budgetEngine';
+import { createBlankBudgetState, createSeedBudgetState, CURRENT_SCHEMA_VERSION } from '../data/seedData';
+import { addMonths, formatCents, generateId, getCurrentMonthKey, getTodayISO } from '../utils/format';
+
+const STORAGE_KEY = 'santana_budget_state_v1';
+const THEME_STORAGE_KEY = 'santana_budget_theme_v1';
+
+export interface SaveTransactionInput {
+  accountId: string;
+  date: string;
+  payee: string;
+  categoryId: string | null;
+  memo: string;
+  amount: number;
+  cleared: 'uncleared' | 'cleared' | 'reconciled';
+  transferAccountId?: string;
+  splits?: TransactionSplit[];
+}
+
+interface BudgetContextValue {
+  state: BudgetState;
+  allMonths: Record<string, MonthComputed>;
+  currentMonthData: MonthComputed;
+  accountBalances: Record<string, AccountBalances>;
+  // UI Navigation State
+  activeView: ActiveView;
+  setActiveView: (view: ActiveView) => void;
+  activeAccountId: string; // 'all' or specific accountId
+  setActiveAccountId: (id: string) => void;
+  openAccountView: (accountId: string) => void;
+  selectedMonth: string;
+  setSelectedMonth: (month: string) => void;
+  selectedCategoryId: string | null;
+  setSelectedCategoryId: (id: string | null) => void;
+  budgetFilter: BudgetFilter;
+  setBudgetFilter: (filter: BudgetFilter) => void;
+  // Theme
+  theme: ThemeMode;
+  setTheme: (mode: ThemeMode) => void;
+  resolvedTheme: 'light' | 'dark';
+  // Modals
+  isAddTxOpen: boolean;
+  editingTx: Transaction | null;
+  defaultTxAccountId: string | null;
+  openAddTransaction: (accountId?: string) => void;
+  openEditTransaction: (tx: Transaction) => void;
+  closeTxModal: () => void;
+  isAddAccountOpen: boolean;
+  setIsAddAccountOpen: (open: boolean) => void;
+  isSettingsOpen: boolean;
+  setIsSettingsOpen: (open: boolean) => void;
+  reconcileAccountId: string | null;
+  setReconcileAccountId: (accountId: string | null) => void;
+  // Budget Mutations
+  setAssigned: (month: string, categoryId: string, cents: number) => void;
+  setIncomeReceived: (month: string, categoryId: string, targetCents: number) => void;
+  moveMoney: (month: string, fromId: string, toId: string, cents: number) => void;
+  autoAssignUnderfunded: (month: string, categoryId?: string) => void;
+  autoAssignLastMonthAssigned: (month: string, categoryId?: string) => void;
+  autoAssignLastMonthSpent: (month: string, categoryId?: string) => void;
+  resetAssigned: (month: string, categoryId?: string) => void;
+  // Category & Group Mutations
+  addCategoryGroup: (name: string) => void;
+  renameCategoryGroup: (id: string, name: string) => void;
+  toggleGroupCollapse: (id: string) => void;
+  deleteCategoryGroup: (id: string) => void;
+  reorderCategoryGroup: (id: string, direction: 'up' | 'down') => void;
+  moveCategoryGroupTo: (draggedId: string, targetId: string, position?: 'before' | 'after') => void;
+  addCategory: (groupId: string, name: string) => void;
+  updateCategory: (id: string, patch: { name?: string; note?: string; target?: CategoryTarget | undefined }) => void;
+  deleteCategory: (id: string) => void;
+  reorderCategory: (id: string, direction: 'up' | 'down') => void;
+  moveCategoryTo: (draggedCatId: string, targetGroupId: string, targetCatId?: string) => void;
+  // Account & Transaction Mutations
+  addAccount: (name: string, type: AccountType, startingBalanceCents: number) => Account;
+  toggleAccountInBudget: (accountId: string) => void;
+  saveTransaction: (input: SaveTransactionInput, existingId?: string) => void;
+  deleteTransaction: (id: string) => void;
+  toggleCleared: (id: string) => void;
+  reconcileAccount: (accountId: string, bankBalanceCents: number, createAdjustment: boolean) => void;
+  // Data Controls
+  resetToSampleData: () => void;
+  startFreshBlank: () => void;
+  importBudgetJson: (raw: string) => { ok: boolean; error?: string };
+  exportBudgetJson: () => string;
+  // Toasts
+  toasts: ToastItem[];
+  dismissToast: (id: string) => void;
+}
+
+const BudgetContext = createContext<BudgetContextValue | null>(null);
+
+function loadInitialState(): BudgetState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as BudgetState;
+      if (parsed && Array.isArray(parsed.accounts) && Array.isArray(parsed.categories) && Array.isArray(parsed.transactions)) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Fallback to seed data
+  }
+  return createSeedBudgetState();
+}
+
+function loadInitialTheme(): ThemeMode {
+  try {
+    const raw = localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw === 'system' || raw === 'light' || raw === 'dark') return raw;
+  } catch {
+    // ignore
+  }
+  return 'dark';
+}
+
+export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [state, setState] = useState<BudgetState>(loadInitialState);
+  const [activeView, setActiveView] = useState<ActiveView>('budget');
+  const [activeAccountId, setActiveAccountId] = useState<string>('all');
+  const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthKey);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [budgetFilter, setBudgetFilter] = useState<BudgetFilter>('all');
+
+  const [theme, setThemeState] = useState<ThemeMode>(loadInitialTheme);
+  const [systemDark, setSystemDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)').matches : false
+  );
+
+  // Modals
+  const [isAddTxOpen, setIsAddTxOpen] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [defaultTxAccountId, setDefaultTxAccountId] = useState<string | null>(null);
+  const [isAddAccountOpen, setIsAddAccountOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [reconcileAccountId, setReconcileAccountId] = useState<string | null>(null);
+
+  // Toasts
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const pushToast = useCallback((message: string, detail?: string, undo?: () => void) => {
+    const id = generateId('toast');
+    setToasts((prev) => [...prev.slice(-2), { id, message, detail, undo }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 5200);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  // Persist budget state (SQLite via /api/budget + localStorage cache)
+  const dbHydratedRef = useRef(false);
+  const skipNextSaveRef = useRef(false);
+
+  // Hydrate authoritative state from SQLite on initial mount
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/budget');
+        if (!res.ok) return;
+        const payload = (await res.json()) as { empty?: boolean; state?: BudgetState | null };
+        if (cancelled) return;
+        if (!payload.empty && payload.state && Array.isArray(payload.state.accounts)) {
+          skipNextSaveRef.current = true;
+          setState(payload.state);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(payload.state));
+          } catch {
+            // ignore
+          }
+        } else {
+          // Database is empty: seed SQLite with current initial state
+          await fetch('/api/budget', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state),
+          });
+        }
+      } catch {
+        // Offline or static preview without API — localStorage remains active
+      } finally {
+        if (!cancelled) {
+          dbHydratedRef.current = true;
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    if (!dbHydratedRef.current) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      fetch('/api/budget', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(state),
+      }).catch(() => {
+        // Silent fallback if API unavailable
+      });
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [state]);
+
+  // System theme watcher
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  const resolvedTheme: 'light' | 'dark' = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (resolvedTheme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [resolvedTheme]);
+
+  const setTheme = useCallback((mode: ThemeMode) => {
+    setThemeState(mode);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, mode);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Computed Budget Engine
+  const allMonths = useMemo(() => computeAllMonths(state, selectedMonth), [state, selectedMonth]);
+  const currentMonthData = useMemo<MonthComputed>(() => {
+    return (
+      allMonths[selectedMonth] ?? {
+        month: selectedMonth,
+        inflowsToRta: 0,
+        totalAssigned: 0,
+        prevCashOverspending: 0,
+        readyToAssign: 0,
+        totalActivity: 0,
+        totalAvailable: 0,
+        totalUnderfunded: 0,
+        totalOverspentCash: 0,
+        totalOverspentCredit: 0,
+        categories: {},
+      }
+    );
+  }, [allMonths, selectedMonth]);
+
+  const accountBalances = useMemo(() => computeAccountBalances(state), [state]);
+
+  const openAccountView = useCallback((accountId: string) => {
+    setActiveAccountId(accountId);
+    setActiveView('account');
+  }, []);
+
+  const openAddTransaction = useCallback((accountId?: string) => {
+    setEditingTx(null);
+    setDefaultTxAccountId(accountId ?? null);
+    setIsAddTxOpen(true);
+  }, []);
+
+  const openEditTransaction = useCallback((tx: Transaction) => {
+    setEditingTx(tx);
+    setDefaultTxAccountId(tx.accountId);
+    setIsAddTxOpen(true);
+  }, []);
+
+  const closeTxModal = useCallback(() => {
+    setIsAddTxOpen(false);
+    setEditingTx(null);
+  }, []);
+
+  // Budget Mutations
+  const setAssigned = useCallback((month: string, categoryId: string, cents: number) => {
+    setState((prev) => ({
+      ...prev,
+      assignments: {
+        ...prev.assignments,
+        [month]: {
+          ...(prev.assignments[month] ?? {}),
+          [categoryId]: cents,
+        },
+      },
+    }));
+  }, []);
+
+  const setIncomeReceived = useCallback(
+    (month: string, categoryId: string, targetCents: number) => {
+      const clampedTarget = Math.max(0, Math.round(targetCents));
+      setState((prev) => {
+        const budgetAcc =
+          prev.accounts.find((a) => !a.closed && a.includeInBudget !== false && a.type !== 'credit') ??
+          prev.accounts.find((a) => !a.closed && a.type !== 'credit') ??
+          prev.accounts[0];
+        if (!budgetAcc) return prev;
+
+        const adjId = `tx_inc_adj_${month}_${categoryId}`;
+        const budgetAccIds = new Set(
+          prev.accounts
+            .filter((a) => a.includeInBudget !== false && a.type !== 'credit')
+            .map((a) => a.id)
+        );
+
+        // Sum existing cash activity for this income category in this month, excluding our adjustment row
+        let baseActivity = 0;
+        for (const tx of prev.transactions) {
+          if (tx.id === adjId) continue;
+          if (!tx.date.startsWith(month) || tx.transferAccountId) continue;
+          if (!budgetAccIds.has(tx.accountId)) continue;
+          if (tx.splits && tx.splits.length > 0) {
+            for (const sp of tx.splits) {
+              if (sp.categoryId === categoryId) baseActivity += sp.amount;
+            }
+          } else if (tx.categoryId === categoryId) {
+            baseActivity += tx.amount;
+          }
+        }
+
+        const neededDelta = clampedTarget - baseActivity;
+        const withoutAdj = prev.transactions.filter((t) => t.id !== adjId);
+
+        if (neededDelta === 0) {
+          return { ...prev, transactions: withoutAdj };
+        }
+
+        const catName = prev.categories.find((c) => c.id === categoryId)?.name ?? 'Income';
+        const adjTx: Transaction = {
+          id: adjId,
+          accountId: budgetAcc.id,
+          date: `${month}-01`,
+          payee: `${catName} (Adjusted)`,
+          categoryId,
+          memo: 'Updated from Income card',
+          amount: neededDelta,
+          cleared: 'cleared',
+        };
+
+        return {
+          ...prev,
+          transactions: [adjTx, ...withoutAdj],
+        };
+      });
+    },
+    []
+  );
+
+  const moveMoney = useCallback(
+    (month: string, fromId: string, toId: string, cents: number) => {
+      if (cents <= 0 || fromId === toId) return;
+      const snapshot = state.assignments;
+      const fromCat = state.categories.find((c) => c.id === fromId);
+      const toCat = state.categories.find((c) => c.id === toId);
+
+      setState((prev) => {
+        const monthMap = { ...(prev.assignments[month] ?? {}) };
+        if (fromId !== 'rta') {
+          monthMap[fromId] = (monthMap[fromId] ?? 0) - cents;
+        }
+        if (toId !== 'rta') {
+          monthMap[toId] = (monthMap[toId] ?? 0) + cents;
+        }
+        return {
+          ...prev,
+          assignments: {
+            ...prev.assignments,
+            [month]: monthMap,
+          },
+        };
+      });
+
+      const fromLabel = fromId === 'rta' ? 'Ready to Assign' : fromCat?.name ?? 'Category';
+      const toLabel = toId === 'rta' ? 'Ready to Assign' : toCat?.name ?? 'Category';
+      pushToast(`Moved ${formatCents(cents)}`, `${fromLabel} → ${toLabel}`, () => {
+        setState((prev) => ({ ...prev, assignments: snapshot }));
+      });
+    },
+    [state.assignments, state.categories, pushToast]
+  );
+
+  const autoAssignUnderfunded = useCallback(
+    (month: string, categoryId?: string) => {
+      const mData = allMonths[month];
+      if (!mData) return;
+      const snapshot = state.assignments;
+      const monthMap = { ...(state.assignments[month] ?? {}) };
+
+      if (categoryId) {
+        const catData = mData.categories[categoryId];
+        if (!catData || catData.targetUnderfunded <= 0) return;
+        monthMap[categoryId] = (monthMap[categoryId] ?? 0) + catData.targetUnderfunded;
+        setState((prev) => ({
+          ...prev,
+          assignments: { ...prev.assignments, [month]: monthMap },
+        }));
+        const catName = state.categories.find((c) => c.id === categoryId)?.name ?? 'Category';
+        pushToast(`Funded ${catName}`, `Assigned ${formatCents(catData.targetUnderfunded)}`, () => {
+          setState((prev) => ({ ...prev, assignments: snapshot }));
+        });
+        return;
+      }
+
+      // Auto-assign all underfunded categories in order, respecting available RTA if positive
+      let remainingRta = Math.max(0, mData.readyToAssign);
+      let totalFunded = 0;
+      let fundedCount = 0;
+
+      const sortedGroups = [...state.categoryGroups].sort((a, b) => a.sortOrder - b.sortOrder);
+      for (const grp of sortedGroups) {
+        const cats = state.categories
+          .filter((c) => c.groupId === grp.id && !c.isCreditCardPayment)
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+        for (const cat of cats) {
+          const catData = mData.categories[cat.id];
+          if (!catData || catData.targetUnderfunded <= 0) continue;
+          const amountToAssign =
+            mData.readyToAssign > 0 ? Math.min(catData.targetUnderfunded, remainingRta) : catData.targetUnderfunded;
+          if (amountToAssign <= 0) break;
+          monthMap[cat.id] = (monthMap[cat.id] ?? 0) + amountToAssign;
+          remainingRta -= amountToAssign;
+          totalFunded += amountToAssign;
+          fundedCount++;
+        }
+      }
+
+      if (totalFunded > 0) {
+        setState((prev) => ({
+          ...prev,
+          assignments: { ...prev.assignments, [month]: monthMap },
+        }));
+        pushToast(
+          `Assigned ${formatCents(totalFunded)}`,
+          `Funded ${fundedCount} underfunded ${fundedCount === 1 ? 'category' : 'categories'}`,
+          () => {
+            setState((prev) => ({ ...prev, assignments: snapshot }));
+          }
+        );
+      }
+    },
+    [allMonths, state.assignments, state.categories, state.categoryGroups, pushToast]
+  );
+
+  const autoAssignLastMonthAssigned = useCallback(
+    (month: string, categoryId?: string) => {
+      const prevMonth = addMonths(month, -1);
+      const prevAssignments = state.assignments[prevMonth] ?? {};
+      const snapshot = state.assignments;
+      const monthMap = { ...(state.assignments[month] ?? {}) };
+
+      if (categoryId) {
+        const amt = prevAssignments[categoryId] ?? 0;
+        monthMap[categoryId] = amt;
+        setState((prev) => ({ ...prev, assignments: { ...prev.assignments, [month]: monthMap } }));
+        pushToast(`Matched Last Month`, `Assigned ${formatCents(amt)}`, () => {
+          setState((prev) => ({ ...prev, assignments: snapshot }));
+        });
+        return;
+      }
+
+      let count = 0;
+      for (const cat of state.categories) {
+        if (cat.isCreditCardPayment) continue;
+        const amt = prevAssignments[cat.id] ?? 0;
+        if (amt > 0) {
+          monthMap[cat.id] = amt;
+          count++;
+        }
+      }
+      if (count > 0) {
+        setState((prev) => ({ ...prev, assignments: { ...prev.assignments, [month]: monthMap } }));
+        pushToast(`Assigned Last Month's Budget`, `Updated ${count} categories`, () => {
+          setState((prev) => ({ ...prev, assignments: snapshot }));
+        });
+      }
+    },
+    [state.assignments, state.categories, pushToast]
+  );
+
+  const autoAssignLastMonthSpent = useCallback(
+    (month: string, categoryId?: string) => {
+      const prevMonth = addMonths(month, -1);
+      const prevData = allMonths[prevMonth];
+      if (!prevData) return;
+      const snapshot = state.assignments;
+      const monthMap = { ...(state.assignments[month] ?? {}) };
+
+      if (categoryId) {
+        const spent = Math.max(0, -(prevData.categories[categoryId]?.activity ?? 0));
+        monthMap[categoryId] = spent;
+        setState((prev) => ({ ...prev, assignments: { ...prev.assignments, [month]: monthMap } }));
+        pushToast(`Matched Last Month's Spending`, `Assigned ${formatCents(spent)}`, () => {
+          setState((prev) => ({ ...prev, assignments: snapshot }));
+        });
+        return;
+      }
+
+      let count = 0;
+      for (const cat of state.categories) {
+        if (cat.isCreditCardPayment) continue;
+        const spent = Math.max(0, -(prevData.categories[cat.id]?.activity ?? 0));
+        if (spent > 0) {
+          monthMap[cat.id] = spent;
+          count++;
+        }
+      }
+      if (count > 0) {
+        setState((prev) => ({ ...prev, assignments: { ...prev.assignments, [month]: monthMap } }));
+        pushToast(`Matched Last Month's Spending`, `Updated ${count} categories`, () => {
+          setState((prev) => ({ ...prev, assignments: snapshot }));
+        });
+      }
+    },
+    [allMonths, state.assignments, state.categories, pushToast]
+  );
+
+  const resetAssigned = useCallback(
+    (month: string, categoryId?: string) => {
+      const snapshot = state.assignments;
+      setState((prev) => {
+        const monthMap = { ...(prev.assignments[month] ?? {}) };
+        if (categoryId) {
+          monthMap[categoryId] = 0;
+        } else {
+          for (const key of Object.keys(monthMap)) {
+            monthMap[key] = 0;
+          }
+        }
+        return { ...prev, assignments: { ...prev.assignments, [month]: monthMap } };
+      });
+      pushToast(categoryId ? 'Reset Assigned to $0.00' : 'Reset Month Assignments', undefined, () => {
+        setState((prev) => ({ ...prev, assignments: snapshot }));
+      });
+    },
+    [state.assignments, pushToast]
+  );
+
+  // Category & Group Mutations
+  const addCategoryGroup = useCallback((name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setState((prev) => {
+      const maxOrder = prev.categoryGroups.reduce((m, g) => Math.max(m, g.sortOrder), 0);
+      return {
+        ...prev,
+        categoryGroups: [
+          ...prev.categoryGroups,
+          { id: generateId('grp'), name: trimmed, sortOrder: maxOrder + 1 },
+        ],
+      };
+    });
+  }, []);
+
+  const renameCategoryGroup = useCallback((id: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setState((prev) => ({
+      ...prev,
+      categoryGroups: prev.categoryGroups.map((g) => (g.id === id ? { ...g, name: trimmed } : g)),
+    }));
+  }, []);
+
+  const toggleGroupCollapse = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      categoryGroups: prev.categoryGroups.map((g) => (g.id === id ? { ...g, collapsed: !g.collapsed } : g)),
+    }));
+  }, []);
+
+  const deleteCategoryGroup = useCallback((id: string) => {
+    setState((prev) => {
+      const grp = prev.categoryGroups.find((g) => g.id === id);
+      if (!grp || grp.isCreditCardGroup || grp.isIncomeGroup) return prev;
+      const catIds = new Set(prev.categories.filter((c) => c.groupId === id).map((c) => c.id));
+      return {
+        ...prev,
+        categoryGroups: prev.categoryGroups.filter((g) => g.id !== id),
+        categories: prev.categories.filter((c) => c.groupId !== id),
+        transactions: prev.transactions.map((tx) => ({
+          ...tx,
+          categoryId: tx.categoryId && catIds.has(tx.categoryId) ? null : tx.categoryId,
+        })),
+      };
+    });
+  }, []);
+
+  const reorderCategoryGroup = useCallback((id: string, direction: 'up' | 'down') => {
+    setState((prev) => {
+      const regular = prev.categoryGroups
+        .filter((g) => !g.isCreditCardGroup)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      const idx = regular.findIndex((g) => g.id === id);
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= regular.length) return prev;
+      const copy = [...regular];
+      [copy[idx], copy[targetIdx]] = [copy[targetIdx], copy[idx]];
+      const orderMap = new Map(copy.map((g, i) => [g.id, i + 1]));
+      return {
+        ...prev,
+        categoryGroups: prev.categoryGroups.map((g) =>
+          orderMap.has(g.id) ? { ...g, sortOrder: orderMap.get(g.id)! } : g
+        ),
+      };
+    });
+  }, []);
+
+  const moveCategoryGroupTo = useCallback(
+    (draggedId: string, targetId: string, position: 'before' | 'after' = 'before') => {
+      if (draggedId === targetId) return;
+      setState((prev) => {
+        const draggedGrp = prev.categoryGroups.find((g) => g.id === draggedId);
+        const targetGrp = prev.categoryGroups.find((g) => g.id === targetId);
+        // Income group is frozen at the top and cannot be moved or displaced
+        if (!draggedGrp || draggedGrp.isIncomeGroup) return prev;
+        if (targetGrp?.isIncomeGroup && position === 'before') return prev;
+
+        const pinned = prev.categoryGroups
+          .filter((g) => g.isIncomeGroup)
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+        const movable = prev.categoryGroups
+          .filter((g) => !g.isIncomeGroup)
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+
+        const fromIdx = movable.findIndex((g) => g.id === draggedId);
+        if (fromIdx < 0) return prev;
+        const [moved] = movable.splice(fromIdx, 1);
+
+        if (targetGrp?.isIncomeGroup) {
+          movable.unshift(moved);
+        } else {
+          const targetIdx = movable.findIndex((g) => g.id === targetId);
+          if (targetIdx < 0) {
+            movable.push(moved);
+          } else {
+            const insertIdx = position === 'after' ? targetIdx + 1 : targetIdx;
+            movable.splice(insertIdx, 0, moved);
+          }
+        }
+
+        const combined = [...pinned, ...movable];
+        const orderMap = new Map(combined.map((g, i) => [g.id, i]));
+        return {
+          ...prev,
+          categoryGroups: prev.categoryGroups.map((g) => ({
+            ...g,
+            sortOrder: orderMap.get(g.id) ?? g.sortOrder,
+          })),
+        };
+      });
+    },
+    []
+  );
+
+  const addCategory = useCallback((groupId: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setState((prev) => {
+      const maxOrder = prev.categories
+        .filter((c) => c.groupId === groupId)
+        .reduce((m, c) => Math.max(m, c.sortOrder), -1);
+      return {
+        ...prev,
+        categories: [
+          ...prev.categories,
+          { id: generateId('cat'), groupId, name: trimmed, sortOrder: maxOrder + 1 },
+        ],
+      };
+    });
+  }, []);
+
+  const updateCategory = useCallback(
+    (id: string, patch: { name?: string; note?: string; target?: CategoryTarget | undefined }) => {
+      setState((prev) => ({
+        ...prev,
+        categories: prev.categories.map((c) => {
+          if (c.id !== id) return c;
+          return {
+            ...c,
+            ...(patch.name !== undefined ? { name: patch.name.trim() || c.name } : {}),
+            ...(patch.note !== undefined ? { note: patch.note } : {}),
+            ...('target' in patch ? { target: patch.target } : {}),
+          };
+        }),
+      }));
+    },
+    []
+  );
+
+  const deleteCategory = useCallback((id: string) => {
+    setState((prev) => {
+      const cat = prev.categories.find((c) => c.id === id);
+      if (!cat || cat.isCreditCardPayment) return prev;
+      return {
+        ...prev,
+        categories: prev.categories.filter((c) => c.id !== id),
+        transactions: prev.transactions.map((tx) => ({
+          ...tx,
+          categoryId: tx.categoryId === id ? null : tx.categoryId,
+        })),
+      };
+    });
+    setSelectedCategoryId((prev) => (prev === id ? null : prev));
+  }, []);
+
+  const reorderCategory = useCallback((id: string, direction: 'up' | 'down') => {
+    setState((prev) => {
+      const cat = prev.categories.find((c) => c.id === id);
+      if (!cat) return prev;
+      const siblings = prev.categories
+        .filter((c) => c.groupId === cat.groupId)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      const idx = siblings.findIndex((c) => c.id === id);
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= siblings.length) return prev;
+      const copy = [...siblings];
+      [copy[idx], copy[targetIdx]] = [copy[targetIdx], copy[idx]];
+      const orderMap = new Map(copy.map((c, i) => [c.id, i]));
+      return {
+        ...prev,
+        categories: prev.categories.map((c) =>
+          orderMap.has(c.id) ? { ...c, sortOrder: orderMap.get(c.id)! } : c
+        ),
+      };
+    });
+  }, []);
+
+  const moveCategoryTo = useCallback(
+    (draggedCatId: string, targetGroupId: string, targetCatId?: string) => {
+      if (draggedCatId === targetCatId) return;
+      setState((prev) => {
+        const dragged = prev.categories.find((c) => c.id === draggedCatId);
+        const targetGroup = prev.categoryGroups.find((g) => g.id === targetGroupId);
+        if (!dragged || !targetGroup) return prev;
+
+        const sourceGroup = prev.categoryGroups.find((g) => g.id === dragged.groupId);
+        // Keep credit card payment categories inside the credit card group, and income categories inside Income
+        if (dragged.isCreditCardPayment && !targetGroup.isCreditCardGroup) return prev;
+        if (!dragged.isCreditCardPayment && targetGroup.isCreditCardGroup) return prev;
+        if (sourceGroup?.isIncomeGroup && !targetGroup.isIncomeGroup) return prev;
+        if (!sourceGroup?.isIncomeGroup && targetGroup.isIncomeGroup) return prev;
+
+        const sourceGroupId = dragged.groupId;
+
+        if (sourceGroupId === targetGroupId) {
+          const siblings = prev.categories
+            .filter((c) => c.groupId === targetGroupId)
+            .sort((a, b) => a.sortOrder - b.sortOrder);
+          const fromIdx = siblings.findIndex((c) => c.id === draggedCatId);
+          if (fromIdx < 0) return prev;
+          const [moved] = siblings.splice(fromIdx, 1);
+          const toIdx = targetCatId
+            ? siblings.findIndex((c) => c.id === targetCatId)
+            : siblings.length;
+          siblings.splice(toIdx < 0 ? siblings.length : toIdx, 0, moved);
+          const orderMap = new Map(siblings.map((c, i) => [c.id, i]));
+          return {
+            ...prev,
+            categories: prev.categories.map((c) =>
+              orderMap.has(c.id) ? { ...c, sortOrder: orderMap.get(c.id)! } : c
+            ),
+          };
+        }
+
+        // Cross-group move
+        const sourceSiblings = prev.categories
+          .filter((c) => c.groupId === sourceGroupId && c.id !== draggedCatId)
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+        const targetSiblings = prev.categories
+          .filter((c) => c.groupId === targetGroupId)
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+
+        const movedCat = { ...dragged, groupId: targetGroupId };
+        const insertIdx = targetCatId
+          ? targetSiblings.findIndex((c) => c.id === targetCatId)
+          : targetSiblings.length;
+        targetSiblings.splice(insertIdx < 0 ? targetSiblings.length : insertIdx, 0, movedCat);
+
+        const sourceOrder = new Map(sourceSiblings.map((c, i) => [c.id, i]));
+        const targetOrder = new Map(targetSiblings.map((c, i) => [c.id, i]));
+
+        return {
+          ...prev,
+          categories: prev.categories.map((c) => {
+            if (c.id === draggedCatId) {
+              return { ...c, groupId: targetGroupId, sortOrder: targetOrder.get(c.id) ?? 0 };
+            }
+            if (sourceOrder.has(c.id)) {
+              return { ...c, sortOrder: sourceOrder.get(c.id)! };
+            }
+            if (targetOrder.has(c.id)) {
+              return { ...c, sortOrder: targetOrder.get(c.id)! };
+            }
+            return c;
+          }),
+        };
+      });
+    },
+    []
+  );
+
+  // Account & Transaction Mutations
+  const addAccount = useCallback(
+    (name: string, type: AccountType, startingBalanceCents: number): Account => {
+      const accId = generateId('acc');
+      const linkedPaymentCatId = type === 'credit' ? generateId('cat_cc') : undefined;
+      const newAcc: Account = {
+        id: accId,
+        name: name.trim(),
+        type,
+        closed: false,
+        includeInBudget: false,
+        linkedPaymentCategoryId: linkedPaymentCatId,
+        createdAt: new Date().toISOString(),
+      };
+
+      setState((prev) => {
+        let nextGroups = [...prev.categoryGroups];
+        let nextCats = [...prev.categories];
+
+        if (type === 'credit' && linkedPaymentCatId) {
+          let ccGroup = nextGroups.find((g) => g.isCreditCardGroup);
+          if (!ccGroup) {
+            ccGroup = {
+              id: 'grp_cc',
+              name: 'Credit Card Payments',
+              sortOrder: 0,
+              isCreditCardGroup: true,
+            };
+            nextGroups = [ccGroup, ...nextGroups];
+          }
+          const ccOrder = nextCats.filter((c) => c.groupId === ccGroup!.id).length;
+          nextCats.push({
+            id: linkedPaymentCatId,
+            groupId: ccGroup.id,
+            name: newAcc.name,
+            sortOrder: ccOrder,
+            isCreditCardPayment: true,
+            linkedAccountId: accId,
+          });
+        }
+
+        const nextTxs = [...prev.transactions];
+        if (startingBalanceCents !== 0) {
+          nextTxs.push({
+            id: generateId('tx'),
+            accountId: accId,
+            date: getTodayISO(),
+            payee: 'Starting Balance',
+            categoryId: null,
+            memo: 'Opening account balance',
+            amount: startingBalanceCents,
+            cleared: 'cleared',
+          });
+        }
+
+        return {
+          ...prev,
+          accounts: [...prev.accounts, newAcc],
+          categoryGroups: nextGroups,
+          categories: nextCats,
+          transactions: nextTxs,
+        };
+      });
+
+      pushToast(`Added ${newAcc.name}`, type === 'credit' ? 'Created paired Payment envelope' : undefined);
+      return newAcc;
+    },
+    [pushToast]
+  );
+
+  const toggleAccountInBudget = useCallback(
+    (accountId: string) => {
+      const target = state.accounts.find((a) => a.id === accountId);
+      if (!target) return;
+      const nextVal = target.includeInBudget === false ? true : false;
+      setState((prev) => ({
+        ...prev,
+        accounts: prev.accounts.map((a) =>
+          a.id === accountId ? { ...a, includeInBudget: nextVal } : a
+        ),
+      }));
+      pushToast(
+        nextVal ? `${target.name} added to budget` : `${target.name} excluded from budget`,
+        nextVal
+          ? 'Transactions and balance now count toward your budget'
+          : 'Tracked in Accounts & Reports without affecting your budget'
+      );
+    },
+    [state.accounts, pushToast]
+  );
+
+  const saveTransaction = useCallback(
+    (input: SaveTransactionInput, existingId?: string) => {
+      setState((prev) => {
+        let nextTxs = [...prev.transactions];
+
+        // If editing an existing transaction, remove old paired transfer if it existed
+        if (existingId) {
+          const oldTx = nextTxs.find((t) => t.id === existingId);
+          if (oldTx?.transferTransactionId) {
+            nextTxs = nextTxs.filter((t) => t.id !== oldTx.transferTransactionId);
+          }
+          nextTxs = nextTxs.filter((t) => t.id !== existingId);
+        }
+
+        const id = existingId ?? generateId('tx');
+
+        if (input.transferAccountId && input.transferAccountId !== input.accountId) {
+          const fromAcc = prev.accounts.find((a) => a.id === input.accountId);
+          const toAcc = prev.accounts.find((a) => a.id === input.transferAccountId);
+          const pairId = generateId('tx');
+
+          const primaryTx: Transaction = {
+            id,
+            accountId: input.accountId,
+            date: input.date,
+            payee: `Transfer : ${toAcc?.name ?? 'Account'}`,
+            categoryId: null,
+            memo: input.memo,
+            amount: input.amount,
+            cleared: input.cleared,
+            transferAccountId: input.transferAccountId,
+            transferTransactionId: pairId,
+          };
+
+          const pairedTx: Transaction = {
+            id: pairId,
+            accountId: input.transferAccountId,
+            date: input.date,
+            payee: `Transfer : ${fromAcc?.name ?? 'Account'}`,
+            categoryId: null,
+            memo: input.memo,
+            amount: -input.amount,
+            cleared: input.cleared === 'reconciled' ? 'cleared' : input.cleared,
+            transferAccountId: input.accountId,
+            transferTransactionId: id,
+          };
+
+          nextTxs.push(primaryTx, pairedTx);
+        } else {
+          const hasSplits = input.splits && input.splits.length > 0;
+          const tx: Transaction = {
+            id,
+            accountId: input.accountId,
+            date: input.date,
+            payee: input.payee.trim() || 'Untitled Transaction',
+            categoryId: hasSplits ? null : input.categoryId,
+            memo: input.memo,
+            amount: input.amount,
+            cleared: input.cleared,
+            ...(hasSplits ? { splits: input.splits } : {}),
+          };
+          nextTxs.push(tx);
+        }
+
+        return { ...prev, transactions: nextTxs };
+      });
+    },
+    []
+  );
+
+  const deleteTransaction = useCallback(
+    (id: string) => {
+      const snapshot = state.transactions;
+      setState((prev) => {
+        const target = prev.transactions.find((t) => t.id === id);
+        if (!target) return prev;
+        const removeIds = new Set<string>([id]);
+        if (target.transferTransactionId) removeIds.add(target.transferTransactionId);
+        return {
+          ...prev,
+          transactions: prev.transactions.filter((t) => !removeIds.has(t.id)),
+        };
+      });
+      pushToast('Deleted transaction', undefined, () => {
+        setState((prev) => ({ ...prev, transactions: snapshot }));
+      });
+    },
+    [state.transactions, pushToast]
+  );
+
+  const toggleCleared = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      transactions: prev.transactions.map((t) => {
+        if (t.id !== id) return t;
+        if (t.cleared === 'reconciled') return t;
+        return { ...t, cleared: t.cleared === 'cleared' ? 'uncleared' : 'cleared' };
+      }),
+    }));
+  }, []);
+
+  const reconcileAccount = useCallback(
+    (accountId: string, bankBalanceCents: number, createAdjustment: boolean) => {
+      const snapshotTxs = state.transactions;
+      const snapshotAccounts = state.accounts;
+      const acc = state.accounts.find((a) => a.id === accountId);
+      const currentCleared = accountBalances[accountId]?.clearedBalance ?? 0;
+      const diff = bankBalanceCents - currentCleared;
+
+      setState((prev) => {
+        const nextTxs = prev.transactions.map((t) =>
+          t.accountId === accountId && t.cleared === 'cleared'
+            ? { ...t, cleared: 'reconciled' as const }
+            : t
+        );
+
+        if (createAdjustment && diff !== 0) {
+          nextTxs.push({
+            id: generateId('tx'),
+            accountId,
+            date: getTodayISO(),
+            payee: 'Reconciliation Balance Adjustment',
+            categoryId: null,
+            memo: 'Auto-generated during account reconciliation',
+            amount: diff,
+            cleared: 'reconciled',
+          });
+        }
+
+        return {
+          ...prev,
+          transactions: nextTxs,
+          accounts: prev.accounts.map((a) =>
+            a.id === accountId ? { ...a, lastReconciledAt: new Date().toISOString() } : a
+          ),
+        };
+      });
+
+      pushToast(
+        `Reconciled ${acc?.name ?? 'Account'}`,
+        createAdjustment && diff !== 0
+          ? `Locked cleared entries + ${formatCents(diff, { showSign: true })} adjustment`
+          : 'All cleared transactions are now locked',
+        () => {
+          setState((prev) => ({
+            ...prev,
+            transactions: snapshotTxs,
+            accounts: snapshotAccounts,
+          }));
+        }
+      );
+    },
+    [state.transactions, state.accounts, accountBalances, pushToast]
+  );
+
+  // Data Controls
+  const resetToSampleData = useCallback(() => {
+    const seeded = createSeedBudgetState();
+    setState(seeded);
+    setSelectedMonth(getCurrentMonthKey());
+    setSelectedCategoryId(null);
+    setActiveView('budget');
+    pushToast('Restored Sample Data', 'Loaded 4 months of realistic household data');
+  }, [pushToast]);
+
+  const startFreshBlank = useCallback(() => {
+    const blank = createBlankBudgetState();
+    setState(blank);
+    setSelectedMonth(getCurrentMonthKey());
+    setSelectedCategoryId(null);
+    setActiveView('budget');
+    pushToast('Started Fresh Budget', 'Cleared all sample accounts and transactions');
+  }, [pushToast]);
+
+  const exportBudgetJson = useCallback(() => {
+    return JSON.stringify(
+      {
+        ...state,
+        exportedAt: new Date().toISOString(),
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+      },
+      null,
+      2
+    );
+  }, [state]);
+
+  const importBudgetJson = useCallback(
+    (raw: string): { ok: boolean; error?: string } => {
+      try {
+        const parsed = JSON.parse(raw) as BudgetState;
+        if (
+          !parsed ||
+          !Array.isArray(parsed.accounts) ||
+          !Array.isArray(parsed.categoryGroups) ||
+          !Array.isArray(parsed.categories) ||
+          !Array.isArray(parsed.transactions) ||
+          typeof parsed.assignments !== 'object'
+        ) {
+          return { ok: false, error: 'Invalid Santana Budget JSON backup structure.' };
+        }
+        setState({
+          schemaVersion: parsed.schemaVersion ?? CURRENT_SCHEMA_VERSION,
+          budgetName: parsed.budgetName || 'Santana Budget',
+          accounts: parsed.accounts,
+          categoryGroups: parsed.categoryGroups,
+          categories: parsed.categories,
+          assignments: parsed.assignments,
+          transactions: parsed.transactions,
+        });
+        setSelectedCategoryId(null);
+        pushToast('Imported Budget Backup', `${parsed.transactions.length} transactions restored`);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Could not parse JSON file. Please check the file format.' };
+      }
+    },
+    [pushToast]
+  );
+
+  const value: BudgetContextValue = {
+    state,
+    allMonths,
+    currentMonthData,
+    accountBalances,
+    activeView,
+    setActiveView,
+    activeAccountId,
+    setActiveAccountId,
+    openAccountView,
+    selectedMonth,
+    setSelectedMonth,
+    selectedCategoryId,
+    setSelectedCategoryId,
+    budgetFilter,
+    setBudgetFilter,
+    theme,
+    setTheme,
+    resolvedTheme,
+    isAddTxOpen,
+    editingTx,
+    defaultTxAccountId,
+    openAddTransaction,
+    openEditTransaction,
+    closeTxModal,
+    isAddAccountOpen,
+    setIsAddAccountOpen,
+    isSettingsOpen,
+    setIsSettingsOpen,
+    reconcileAccountId,
+    setReconcileAccountId,
+    setAssigned,
+    setIncomeReceived,
+    moveMoney,
+    autoAssignUnderfunded,
+    autoAssignLastMonthAssigned,
+    autoAssignLastMonthSpent,
+    resetAssigned,
+    addCategoryGroup,
+    renameCategoryGroup,
+    toggleGroupCollapse,
+    deleteCategoryGroup,
+    reorderCategoryGroup,
+    moveCategoryGroupTo,
+    addCategory,
+    updateCategory,
+    deleteCategory,
+    reorderCategory,
+    moveCategoryTo,
+    addAccount,
+    toggleAccountInBudget,
+    saveTransaction,
+    deleteTransaction,
+    toggleCleared,
+    reconcileAccount,
+    resetToSampleData,
+    startFreshBlank,
+    importBudgetJson,
+    exportBudgetJson,
+    toasts,
+    dismissToast,
+  };
+
+  return <BudgetContext.Provider value={value}>{children}</BudgetContext.Provider>;
+};
+
+export function useBudget(): BudgetContextValue {
+  const ctx = useContext(BudgetContext);
+  if (!ctx) throw new Error('useBudget must be used within BudgetProvider');
+  return ctx;
+}
