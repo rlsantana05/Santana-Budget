@@ -1,40 +1,12 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Lock, Plus } from 'lucide-react';
+import {
+  Check, ChevronDown, ChevronUp, Lock, Plus,
+} from 'lucide-react';
 import { useBudget } from '../../store/BudgetContext';
 import type { Category, CategoryGroup } from '../../types/budget';
-import { formatCents } from '../../utils/format';
+import { computeIncomeMetrics, type IncomeItem } from '../../engine/realCash';
+import { formatCents, formatCentsPlain } from '../../utils/format';
 import { getCategoryVisual } from '../../utils/categoryVisuals';
-
-export interface IncomeItem {
-  id: string;
-  name: string;
-  planned: number; // dollars (>= 0)
-  received: number; // dollars (>= 0)
-  currencySymbol?: string;
-}
-
-export type IncomeStatus = 'empty' | 'partial' | 'met' | 'over_plan';
-
-export interface IncomeMetrics {
-  remaining: number;
-  overPlanAmount: number;
-  status: IncomeStatus;
-}
-
-export function computeIncomeMetrics(planned: number, received: number): IncomeMetrics {
-  const safePlanned = Math.max(0, Number.isFinite(planned) ? planned : 0);
-  const safeReceived = Math.max(0, Number.isFinite(received) ? received : 0);
-  const remaining = Math.max(0, safePlanned - safeReceived);
-  const overPlanAmount = Math.max(0, safeReceived - safePlanned);
-
-  let status: IncomeStatus = 'empty';
-  if (safePlanned === 0 && safeReceived === 0) status = 'empty';
-  else if (safeReceived > safePlanned) status = 'over_plan';
-  else if (safeReceived === safePlanned && safePlanned > 0) status = 'met';
-  else status = 'partial';
-
-  return { remaining, overPlanAmount, status };
-}
 
 function sanitizePositiveDecimalInput(raw: string): string {
   const stripped = raw.replace(/[^0-9.]/g, '');
@@ -43,26 +15,18 @@ function sanitizePositiveDecimalInput(raw: string): string {
   return `${parts[0]}.${parts.slice(1).join('').slice(0, 2)}`;
 }
 
-function parseInputDollars(val: string): number {
+function parseInputCents(val: string): number {
   const num = Number.parseFloat(val);
   if (!Number.isFinite(num) || num < 0) return 0;
-  return Math.round(num * 100) / 100;
-}
-
-function formatDollars(amount: number, symbol = '$'): string {
-  const safe = Math.max(0, Number.isFinite(amount) ? amount : 0);
-  return `${symbol}${safe.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return Math.round(num * 100);
 }
 
 interface IncomeRowProps {
   item: IncomeItem;
   isSelected: boolean;
   onSelect: () => void;
-  onChangePlanned: (dollars: number) => void;
-  onChangeReceived: (dollars: number) => void;
+  onChangePlanned: (cents: number) => void;
+  onChangeReceived: (cents: number) => void;
 }
 
 const IncomeRow: React.FC<IncomeRowProps> = ({
@@ -72,33 +36,68 @@ const IncomeRow: React.FC<IncomeRowProps> = ({
   onChangePlanned,
   onChangeReceived,
 }) => {
-  const symbol = item.currencySymbol ?? '$';
   const [editingField, setEditingField] = useState<'planned' | 'received' | null>(null);
   const [draft, setDraft] = useState<string>('');
 
-  const livePlanned = editingField === 'planned' ? parseInputDollars(draft) : item.planned;
-  const liveReceived = editingField === 'received' ? parseInputDollars(draft) : item.received;
+  const livePlanned = editingField === 'planned' ? parseInputCents(draft) : item.planned;
+  const liveReceived = editingField === 'received' ? parseInputCents(draft) : item.received;
   const metrics = computeIncomeMetrics(livePlanned, liveReceived);
   const visual = getCategoryVisual(item.name, 'Income');
 
   const startEdit = (field: 'planned' | 'received') => {
     const val = field === 'planned' ? item.planned : item.received;
     setEditingField(field);
-    setDraft(val === 0 ? '' : val.toFixed(2));
+    setDraft(val === 0 ? '' : formatCentsPlain(val));
   };
 
   const commitEdit = () => {
     if (!editingField) return;
-    const parsed = parseInputDollars(draft);
+    const parsed = parseInputCents(draft);
     if (editingField === 'planned') onChangePlanned(parsed);
     else onChangeReceived(parsed);
     setEditingField(null);
   };
 
+  const renderRemaining = () => {
+    if (metrics.status === 'over_plan') {
+      return (
+        <span className="font-mono-num text-[13px] sm:text-[13.5px] font-semibold text-[var(--positive)]">
+          +
+          {formatCents(metrics.overPlanAmount)}
+        </span>
+      );
+    }
+    if (metrics.status === 'met') {
+      return (
+        <span className="inline-flex items-center justify-end gap-1 font-mono-num text-[13px] sm:text-[13.5px] font-semibold text-[var(--positive)]">
+          <Check className="w-3.5 h-3.5 stroke-[2.4]" />
+          <span>{formatCents(0)}</span>
+        </span>
+      );
+    }
+    return (
+      <span
+        className={`font-mono-num text-[13px] sm:text-[13.5px] font-semibold ${
+          metrics.remaining > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'
+        }`}
+      >
+        {formatCents(metrics.remaining)}
+      </span>
+    );
+  };
+
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={onSelect}
-      className={`grid grid-cols-[1fr_84px_94px] sm:grid-cols-[1fr_124px_112px_124px] items-center px-4 sm:px-5 py-3.5 cursor-pointer apple-transition ${
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
+      className={`grid grid-cols-[1fr_76px_80px] sm:grid-cols-[1fr_124px_112px_124px] items-center px-3.5 sm:px-5 py-3.5 cursor-pointer apple-transition ${
         isSelected ? 'bg-[var(--row-selected)]' : 'hover:bg-[var(--row-hover)]'
       }`}
     >
@@ -112,29 +111,23 @@ const IncomeRow: React.FC<IncomeRowProps> = ({
         </span>
       </div>
 
-      {/* 2. Planned (Click-to-edit inline, clean text at rest) */}
-      <div
-        className="text-right"
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelect();
-          if (editingField !== 'planned') startEdit('planned');
-        }}
-      >
+      {/* 2. Planned */}
+      <div className="text-right">
         {editingField === 'planned' ? (
           <input
             type="text"
             inputMode="decimal"
-            autoFocus
             aria-label={`${item.name} Planned`}
             value={draft}
+            onClick={(e) => e.stopPropagation()}
             onChange={(e) => {
               const cleaned = sanitizePositiveDecimalInput(e.target.value);
               setDraft(cleaned);
-              onChangePlanned(parseInputDollars(cleaned));
+              onChangePlanned(parseInputCents(cleaned));
             }}
             onBlur={commitEdit}
             onKeyDown={(e) => {
+              e.stopPropagation();
               if (e.key === 'Enter') commitEdit();
               else if (e.key === 'Escape') setEditingField(null);
             }}
@@ -145,36 +138,35 @@ const IncomeRow: React.FC<IncomeRowProps> = ({
           <button
             type="button"
             aria-label={`${item.name} Planned`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect();
+              startEdit('planned');
+            }}
             className="px-2 py-1 -mr-2 rounded-lg font-mono-num text-[13.5px] sm:text-[14px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] apple-transition"
           >
-            {formatDollars(item.planned, symbol)}
+            {formatCents(item.planned)}
           </button>
         )}
       </div>
 
-      {/* 3. Received (Click-to-edit inline, clean text at rest) */}
-      <div
-        className="hidden sm:block text-right"
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelect();
-          if (editingField !== 'received') startEdit('received');
-        }}
-      >
+      {/* 3. Received */}
+      <div className="hidden sm:block text-right">
         {editingField === 'received' ? (
           <input
             type="text"
             inputMode="decimal"
-            autoFocus
             aria-label={`${item.name} Received`}
             value={draft}
+            onClick={(e) => e.stopPropagation()}
             onChange={(e) => {
               const cleaned = sanitizePositiveDecimalInput(e.target.value);
               setDraft(cleaned);
-              onChangeReceived(parseInputDollars(cleaned));
+              onChangeReceived(parseInputCents(cleaned));
             }}
             onBlur={commitEdit}
             onKeyDown={(e) => {
+              e.stopPropagation();
               if (e.key === 'Enter') commitEdit();
               else if (e.key === 'Escape') setEditingField(null);
             }}
@@ -185,34 +177,20 @@ const IncomeRow: React.FC<IncomeRowProps> = ({
           <button
             type="button"
             aria-label={`${item.name} Received`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect();
+              startEdit('received');
+            }}
             className="px-2 py-1 -mr-2 rounded-lg font-mono-num text-[13.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)] apple-transition"
           >
-            {formatDollars(item.received, symbol)}
+            {formatCents(item.received)}
           </button>
         )}
       </div>
 
-      {/* 4. Remaining (Read-only, clamped >= $0.00) */}
-      <div className="text-right">
-        {metrics.status === 'over_plan' ? (
-          <span className="font-mono-num text-[13px] sm:text-[13.5px] font-semibold text-[var(--positive)]">
-            +{formatDollars(metrics.overPlanAmount, symbol)}
-          </span>
-        ) : metrics.status === 'met' ? (
-          <span className="inline-flex items-center justify-end gap-1 font-mono-num text-[13px] sm:text-[13.5px] font-semibold text-[var(--positive)]">
-            <Check className="w-3.5 h-3.5 stroke-[2.4]" />
-            <span>{formatDollars(0, symbol)}</span>
-          </span>
-        ) : (
-          <span
-            className={`font-mono-num text-[13px] sm:text-[13.5px] font-semibold ${
-              metrics.remaining > 0 ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'
-            }`}
-          >
-            {formatDollars(metrics.remaining, symbol)}
-          </span>
-        )}
-      </div>
+      {/* 4. Remaining */}
+      <div className="text-right">{renderRemaining()}</div>
     </div>
   );
 };
@@ -240,22 +218,19 @@ export const IncomeCard: React.FC<IncomeCardProps> = ({ group, categories, isHig
 
   const items: IncomeItem[] = categories.map((cat) => {
     const comp = currentMonthData.categories[cat.id];
-    const plannedCents = Math.max(0, comp?.assigned ?? 0);
-    const receivedCents = Math.max(0, comp?.activity ?? 0);
     return {
       id: cat.id,
       name: cat.name,
-      planned: plannedCents / 100,
-      received: receivedCents / 100,
-      currencySymbol: '$',
+      planned: Math.max(0, comp?.assigned ?? 0),
+      received: Math.max(0, comp?.activity ?? 0),
     };
   });
 
-  const totalPlannedCents = items.reduce((s, it) => s + Math.round(it.planned * 100), 0);
-  const totalReceivedCents = items.reduce((s, it) => s + Math.round(it.received * 100), 0);
+  const totalPlannedCents = items.reduce((s, it) => s + it.planned, 0);
+  const totalReceivedCents = items.reduce((s, it) => s + it.received, 0);
   const totalRemainingCents = items.reduce(
-    (s, it) => s + Math.round(Math.max(0, it.planned - it.received) * 100),
-    0
+    (s, it) => s + computeIncomeMetrics(it.planned, it.received).remaining,
+    0,
   );
 
   return (
@@ -265,8 +240,8 @@ export const IncomeCard: React.FC<IncomeCardProps> = ({ group, categories, isHig
         isHighlighted ? 'ring-2 ring-[var(--accent)] border-[var(--accent)]' : ''
       }`}
     >
-      {/* Card Header — Identical column grid to all other cards */}
-      <div className="grid grid-cols-[1fr_84px_94px] sm:grid-cols-[1fr_124px_112px_124px] items-center px-4 sm:px-5 py-3.5 border-b border-[var(--border-subtle)]">
+      {/* Card Header */}
+      <div className="grid grid-cols-[1fr_76px_80px] sm:grid-cols-[1fr_124px_112px_124px] items-center px-3.5 sm:px-5 py-3.5 border-b border-[var(--border-subtle)]">
         <div className="flex items-center gap-2 min-w-0 pr-2">
           <span
             className="text-[var(--text-tertiary)]/60 -ml-1 p-0.5 shrink-0"
@@ -275,6 +250,7 @@ export const IncomeCard: React.FC<IncomeCardProps> = ({ group, categories, isHig
             <Lock className="w-3.5 h-3.5" />
           </span>
           <button
+            type="button"
             onClick={() => toggleGroupCollapse(group.id)}
             className="flex items-center gap-1.5 font-display font-semibold text-[15.5px] text-[var(--text-primary)] hover:text-[var(--accent)] truncate apple-transition"
           >
@@ -294,7 +270,7 @@ export const IncomeCard: React.FC<IncomeCardProps> = ({ group, categories, isHig
           Received
         </div>
         <div className="text-right text-[13px] font-medium text-[var(--text-tertiary)]">
-          Remaining
+          Left
         </div>
       </div>
 
@@ -307,12 +283,8 @@ export const IncomeCard: React.FC<IncomeCardProps> = ({ group, categories, isHig
               item={item}
               isSelected={selectedCategoryId === item.id}
               onSelect={() => setSelectedCategoryId(item.id)}
-              onChangePlanned={(dollars) =>
-                setAssigned(selectedMonth, item.id, Math.round(dollars * 100))
-              }
-              onChangeReceived={(dollars) =>
-                setIncomeReceived(selectedMonth, item.id, Math.round(dollars * 100))
-              }
+              onChangePlanned={(cents) => setAssigned(selectedMonth, item.id, cents)}
+              onChangeReceived={(cents) => setIncomeReceived(selectedMonth, item.id, cents)}
             />
           ))}
 
@@ -330,7 +302,6 @@ export const IncomeCard: React.FC<IncomeCardProps> = ({ group, categories, isHig
             >
               <input
                 type="text"
-                autoFocus
                 placeholder="Income source..."
                 value={newIncomeName}
                 onChange={(e) => setNewIncomeName(e.target.value)}
@@ -356,9 +327,10 @@ export const IncomeCard: React.FC<IncomeCardProps> = ({ group, categories, isHig
       )}
 
       {/* Card Footer */}
-      <div className="grid grid-cols-[1fr_84px_94px] sm:grid-cols-[1fr_124px_112px_124px] items-center px-4 sm:px-5 py-3 border-t border-[var(--border-subtle)] bg-[var(--surface-nested)]/45">
+      <div className="grid grid-cols-[1fr_76px_80px] sm:grid-cols-[1fr_124px_112px_124px] items-center px-3.5 sm:px-5 py-3 border-t border-[var(--border-subtle)] bg-[var(--surface-nested)]/45">
         <div className="min-w-0 pr-2">
           <button
+            type="button"
             onClick={() => {
               setAddingIncome(true);
               setNewIncomeName('');

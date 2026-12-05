@@ -22,9 +22,13 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
+function errorStatus(err) {
+  return err?.code === 'SUPABASE_CONFIG_MISSING' ? 503 : 500;
+}
+
 /**
  * Shared Node HTTP middleware for /api/health and /api/budget.
- * Mounted inside Vite's dev server so `npm run dev` serves both React and SQLite seamlessly.
+ * Mounted inside Vite's dev server so `npm run dev` serves both React and Supabase seamlessly.
  */
 export function createBudgetApiMiddleware() {
   return async (req, res, next) => {
@@ -32,21 +36,21 @@ export function createBudgetApiMiddleware() {
 
     if (urlPath === '/api/health' && req.method === 'GET') {
       try {
-        return sendJson(res, 200, { ok: true, ...getDbStats() });
+        return sendJson(res, 200, { ok: true, ...(await getDbStats()) });
       } catch (err) {
-        return sendJson(res, 500, { ok: false, error: String(err?.message || err) });
+        return sendJson(res, errorStatus(err), { ok: false, error: String(err?.message || err) });
       }
     }
 
     if (urlPath === '/api/budget' && req.method === 'GET') {
       try {
-        const state = getBudgetState();
+        const state = await getBudgetState();
         if (!state) {
           return sendJson(res, 200, { empty: true, state: null });
         }
         return sendJson(res, 200, { empty: false, state });
       } catch (err) {
-        return sendJson(res, 500, { error: String(err?.message || err) });
+        return sendJson(res, errorStatus(err), { error: String(err?.message || err) });
       }
     }
 
@@ -56,10 +60,10 @@ export function createBudgetApiMiddleware() {
         if (!body || !Array.isArray(body.accounts) || !Array.isArray(body.transactions)) {
           return sendJson(res, 400, { error: 'Invalid BudgetState payload.' });
         }
-        saveBudgetState(body);
-        return sendJson(res, 200, { ok: true, ...getDbStats() });
+        await saveBudgetState(body);
+        return sendJson(res, 200, { ok: true, ...(await getDbStats()) });
       } catch (err) {
-        return sendJson(res, 500, { error: String(err?.message || err) });
+        return sendJson(res, errorStatus(err), { error: String(err?.message || err) });
       }
     }
 

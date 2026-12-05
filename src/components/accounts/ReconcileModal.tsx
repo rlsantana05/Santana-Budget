@@ -32,8 +32,16 @@ export const ReconcileModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="fixed inset-0 bg-black/30 dark:bg-black/60 backdrop-blur-md" onClick={handleClose} />
+      <button
+        type="button"
+        aria-label="Close reconcile dialog"
+        className="fixed inset-0 bg-black/30 dark:bg-black/60 backdrop-blur-md cursor-default"
+        onClick={handleClose}
+      />
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Match Bank — ${account.name}`}
         className="relative z-10 w-full max-w-md rounded-t-[26px] sm:rounded-[22px] bg-[var(--surface)] border-t sm:border border-[var(--border)] p-5 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-6 animate-sheet"
         style={{ boxShadow: 'var(--shadow-sheet)' }}
       >
@@ -45,14 +53,17 @@ export const ReconcileModal: React.FC = () => {
             </div>
             <div>
               <h2 className="font-display font-semibold text-[16.5px] text-[var(--text-primary)] leading-tight">
-                Reconcile {account.name}
+                Match Bank —
+                {' '}
+                {account.name}
               </h2>
               <p className="text-[11.5px] text-[var(--text-tertiary)]">
-                Match your register with your bank statement
+                Compare your balance with your bank app
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={handleClose}
             className="p-1.5 rounded-full text-[var(--text-secondary)] hover:bg-[var(--control-bg)] apple-transition"
           >
@@ -64,7 +75,7 @@ export const ReconcileModal: React.FC = () => {
           <div className="space-y-4">
             <div className="p-5 rounded-[16px] bg-[var(--surface-nested)] text-center">
               <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
-                Current Cleared Balance
+                Current Posted Balance
               </div>
               <div className="font-mono-num text-[28px] font-bold tracking-[-0.025em] text-[var(--text-primary)] mt-1">
                 {formatCents(clearedBal)}
@@ -72,7 +83,12 @@ export const ReconcileModal: React.FC = () => {
             </div>
 
             <p className="text-[13px] text-[var(--text-secondary)] text-center leading-relaxed">
-              Does your current {account.name} statement balance match{' '}
+              Does your current
+              {' '}
+              {account.name}
+              {' '}
+              statement balance match
+              {' '}
               <strong className="font-mono-num text-[var(--text-primary)]">
                 {formatCents(clearedBal)}
               </strong>
@@ -81,6 +97,7 @@ export const ReconcileModal: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button
+                type="button"
                 onClick={() => {
                   setBankInput(formatCentsPlain(clearedBal));
                   setStep('enter');
@@ -90,6 +107,7 @@ export const ReconcileModal: React.FC = () => {
                 No, Enter Balance
               </button>
               <button
+                type="button"
                 onClick={() => {
                   reconcileAccount(account.id, clearedBal, false);
                   handleClose();
@@ -97,21 +115,25 @@ export const ReconcileModal: React.FC = () => {
                 className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full text-[13px] font-semibold text-white bg-[var(--positive)] hover:opacity-90 active:scale-[0.98] apple-transition"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Yes, Lock Cleared</span>
+                <span>Yes, Verify Balance</span>
               </button>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
             <div>
-              <label className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1.5">
-                Actual Bank Statement Balance
+              <label
+                htmlFor="reconcile-bank-balance"
+                className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1.5"
+              >
+                Balance shown in your bank
               </label>
               <div className="relative">
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] font-mono-num">
                   $
                 </span>
                 <input
+                  id="reconcile-bank-balance"
                   type="text"
                   autoFocus
                   value={bankInput}
@@ -130,13 +152,13 @@ export const ReconcileModal: React.FC = () => {
             {parsedBank !== null && (
               <div className="p-4 rounded-[14px] bg-[var(--surface-nested)] space-y-1.5 text-[12.5px]">
                 <div className="flex justify-between">
-                  <span className="text-[var(--text-secondary)]">Santana Cleared Balance</span>
+                  <span className="text-[var(--text-secondary)]">Your Posted Balance</span>
                   <span className="font-mono-num text-[var(--text-primary)]">
                     {formatCents(clearedBal)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[var(--text-secondary)]">Bank Statement Balance</span>
+                  <span className="text-[var(--text-secondary)]">Bank Balance</span>
                   <span className="font-mono-num text-[var(--text-primary)]">
                     {formatCents(parsedBank)}
                   </span>
@@ -157,10 +179,10 @@ export const ReconcileModal: React.FC = () => {
             <div className="flex items-center justify-between gap-2 pt-1">
               <button
                 type="button"
-                onClick={handleClose}
+                onClick={() => setStep('confirm')}
                 className="px-3.5 py-2 rounded-full text-[12.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--control-bg)] apple-transition"
               >
-                Review Uncleared
+                Back
               </button>
               <button
                 type="button"
@@ -172,7 +194,7 @@ export const ReconcileModal: React.FC = () => {
                 }}
                 className="px-4 py-2 rounded-full text-[12.5px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-40 apple-transition"
               >
-                {diff === 0 ? 'Lock Cleared Entries' : 'Create Adjustment & Lock'}
+                {diff === 0 ? 'Verify Posted Entries' : 'Adjust & Verify'}
               </button>
             </div>
           </div>

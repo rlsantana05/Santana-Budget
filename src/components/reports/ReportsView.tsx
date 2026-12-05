@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3, PieChart, TrendingUp } from 'lucide-react';
+import {
+  Activity, BarChart3, PieChart, TrendingUp,
+} from 'lucide-react';
 import { useBudget } from '../../store/BudgetContext';
 import {
   computeIncomeVsExpense,
@@ -7,9 +9,15 @@ import {
   computeSpendingBreakdown,
   getBudgetMonthRange,
 } from '../../engine/budgetEngine';
-import { addMonths, formatCents, formatMonthLabel, getCurrentMonthKey } from '../../utils/format';
+import {
+  addMonths, formatCents, formatMonthLabel, getCurrentMonthKey,
+} from '../../utils/format';
+import {
+  IncomeExpenseChart, MetricCard, NetWorthChart, SpendingRingChart,
+} from './ReportCharts';
+import { FinancialVitalsPanel } from './FinancialVitalsPanel';
 
-type ReportTab = 'spending' | 'networth' | 'income_expense';
+type ReportTab = 'vitals' | 'spending' | 'networth' | 'income_expense';
 type Timeframe = 'this_month' | 'last_3' | 'last_6' | 'all';
 
 const APPLE_CHART_COLORS = [
@@ -25,7 +33,7 @@ const APPLE_CHART_COLORS = [
 
 export const ReportsView: React.FC = () => {
   const { state } = useBudget();
-  const [tab, setTab] = useState<ReportTab>('spending');
+  const [tab, setTab] = useState<ReportTab>('vitals');
   const [timeframe, setTimeframe] = useState<Timeframe>('last_3');
   const [excludedAccountIds, setExcludedAccountIds] = useState<Set<string>>(new Set());
   const [hoveredSpendingId, setHoveredSpendingId] = useState<string | null>(null);
@@ -72,14 +80,42 @@ export const ReportsView: React.FC = () => {
     };
   }, [state, monthsSet, selectedAccountIds]);
 
+  const donutItems = useMemo(() => {
+    if (spendingData.items.length <= 6) return spendingData.items;
+    const top6 = spendingData.items.slice(0, 6);
+    const rest = spendingData.items.slice(6);
+    const otherAmount = rest.reduce((s, item) => s + item.amount, 0);
+    const otherPct = rest.reduce((s, item) => s + item.percentage, 0);
+    return [
+      ...top6,
+      {
+        categoryId: '__other__',
+        categoryName: `Other (${rest.length})`,
+        groupName: '',
+        amount: otherAmount,
+        percentage: otherPct,
+        color: '#8E8E93',
+      },
+    ];
+  }, [spendingData.items]);
+
+  let ringHoveredId: string | null = null;
+  if (hoveredSpendingId) {
+    if (donutItems.some((item) => item.categoryId === hoveredSpendingId)) {
+      ringHoveredId = hoveredSpendingId;
+    } else if (donutItems.some((item) => item.categoryId === '__other__')) {
+      ringHoveredId = '__other__';
+    }
+  }
+
   const netWorthData = useMemo(
     () => computeNetWorthHistory(state, months, selectedAccountIds),
-    [state, months, selectedAccountIds]
+    [state, months, selectedAccountIds],
   );
 
   const incomeExpenseData = useMemo(
     () => computeIncomeVsExpense(state, months, selectedAccountIds),
-    [state, months, selectedAccountIds]
+    [state, months, selectedAccountIds],
   );
 
   const toggleAccount = (id: string) => {
@@ -91,10 +127,33 @@ export const ReportsView: React.FC = () => {
     });
   };
 
-  const reportTabs: { id: ReportTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'spending', label: 'Spending', icon: <PieChart className="w-3.5 h-3.5" /> },
-    { id: 'networth', label: 'Net Worth', icon: <TrendingUp className="w-3.5 h-3.5" /> },
-    { id: 'income_expense', label: 'Cash Flow', icon: <BarChart3 className="w-3.5 h-3.5" /> },
+  const reportTabs: {
+    id: ReportTab; label: string; shortLabel: string; icon: React.ReactNode;
+  }[] = [
+    {
+      id: 'vitals',
+      label: 'Vitals & What-If',
+      shortLabel: 'Vitals',
+      icon: <Activity className="w-3.5 h-3.5 shrink-0" />,
+    },
+    {
+      id: 'spending',
+      label: 'Spending',
+      shortLabel: 'Spending',
+      icon: <PieChart className="w-3.5 h-3.5 shrink-0" />,
+    },
+    {
+      id: 'networth',
+      label: 'Net Worth',
+      shortLabel: 'Net Worth',
+      icon: <TrendingUp className="w-3.5 h-3.5 shrink-0" />,
+    },
+    {
+      id: 'income_expense',
+      label: 'Income vs. Spending',
+      shortLabel: 'In vs. Out',
+      icon: <BarChart3 className="w-3.5 h-3.5 shrink-0" />,
+    },
   ];
 
   const timeframeOptions: { id: Timeframe; label: string }[] = [
@@ -105,50 +164,55 @@ export const ReportsView: React.FC = () => {
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[var(--canvas)] px-3.5 sm:px-4 lg:px-8 pt-4 sm:pt-6 pb-24 lg:pb-6">
-      <div className="max-w-5xl mx-auto space-y-5">
+    <div className="flex-1 overflow-y-auto bg-[var(--canvas)] px-3.5 sm:px-4 lg:px-8 pt-4 sm:pt-6 pb-24 lg:pb-10">
+      <div className="max-w-[1160px] mx-auto space-y-5">
         {/* Controls Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="inline-flex items-center p-[3px] rounded-[11px] bg-[var(--control-bg)] self-start">
+          <div className="max-w-full overflow-x-auto inline-flex items-center p-[3px] rounded-[11px] bg-[var(--control-bg)] self-start">
             {reportTabs.map((t) => (
               <button
+                type="button"
                 key={t.id}
                 onClick={() => {
                   setTab(t.id);
                   setHoveredMonthIdx(null);
                   setHoveredSpendingId(null);
                 }}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-[8.5px] text-[12.5px] font-medium apple-transition ${
+                className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-[8.5px] text-[12.5px] font-medium whitespace-nowrap shrink-0 apple-transition ${
                   tab === t.id
                     ? 'apple-pill-active text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {t.icon}
-                <span>{t.label}</span>
+                <span className="sm:hidden">{t.shortLabel}</span>
+                <span className="hidden sm:inline">{t.label}</span>
               </button>
             ))}
           </div>
 
-          <div className="inline-flex items-center p-[3px] rounded-[11px] bg-[var(--control-bg)] self-start">
-            {timeframeOptions.map((tf) => (
-              <button
-                key={tf.id}
-                onClick={() => setTimeframe(tf.id)}
-                className={`px-3 py-1.5 rounded-[8.5px] text-[12px] font-semibold apple-transition ${
-                  timeframe === tf.id
-                    ? 'apple-pill-active text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {tf.label}
-              </button>
-            ))}
-          </div>
+          {tab !== 'vitals' && (
+            <div className="inline-flex items-center p-[3px] rounded-[11px] bg-[var(--control-bg)] self-start">
+              {timeframeOptions.map((tf) => (
+                <button
+                  type="button"
+                  key={tf.id}
+                  onClick={() => setTimeframe(tf.id)}
+                  className={`px-3 py-1.5 rounded-[8.5px] text-[12px] font-semibold apple-transition ${
+                    timeframe === tf.id
+                      ? 'apple-pill-active text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {tf.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Account Toggles */}
-        {state.accounts.length > 0 && (
+        {tab !== 'vitals' && state.accounts.length > 0 && (
           <div className="flex items-center gap-2 flex-wrap text-[13px]">
             <span className="text-[var(--text-secondary)] font-medium mr-1">
               Accounts
@@ -157,6 +221,7 @@ export const ReportsView: React.FC = () => {
               const active = !excludedAccountIds.has(acc.id);
               return (
                 <button
+                  type="button"
                   key={acc.id}
                   onClick={() => toggleAccount(acc.id)}
                   className={`px-3 py-1 rounded-full border text-[13px] font-medium apple-transition ${
@@ -172,6 +237,9 @@ export const ReportsView: React.FC = () => {
           </div>
         )}
 
+        {/* TAB 0: VITALS & WHAT-IF SIMULATOR */}
+        {tab === 'vitals' && <FinancialVitalsPanel />}
+
         {/* TAB 1: SPENDING BREAKDOWN */}
         {tab === 'spending' && (
           <div className="rounded-[22px] apple-card p-6 lg:p-7">
@@ -180,13 +248,13 @@ export const ReportsView: React.FC = () => {
                 No categorized spending recorded in this period.
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-8 items-center">
+              <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-8 items-start">
                 {/* Apple Card-Inspired Ring Chart */}
-                <div className="flex flex-col items-center">
+                <div className="flex flex-col items-center lg:sticky lg:top-4">
                   <SpendingRingChart
-                    items={spendingData.items}
+                    items={donutItems}
                     total={spendingData.total}
-                    hoveredId={hoveredSpendingId}
+                    hoveredId={ringHoveredId}
                     onHover={setHoveredSpendingId}
                   />
                   <div className="mt-4 text-[13px] font-medium text-[var(--text-tertiary)]">
@@ -222,16 +290,19 @@ export const ReportsView: React.FC = () => {
                             <span className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
                               {item.categoryName}
                             </span>
-                            <span className="text-[11.5px] text-[var(--text-tertiary)] hidden sm:inline truncate">
-                              {item.groupName}
-                            </span>
+                            {item.groupName && item.groupName.toLowerCase() !== item.categoryName.toLowerCase() && (
+                              <span className="text-[11.5px] text-[var(--text-tertiary)] hidden sm:inline truncate">
+                                {item.groupName}
+                              </span>
+                            )}
                           </div>
                           <div className="flex items-center gap-2.5 shrink-0">
                             <span className="font-mono-num text-[13.5px] font-semibold text-[var(--text-primary)]">
                               {formatCents(item.amount)}
                             </span>
                             <span className="font-mono-num text-[12px] text-[var(--text-tertiary)] w-11 text-right">
-                              {item.percentage.toFixed(1)}%
+                              {item.percentage.toFixed(1)}
+                              %
                             </span>
                           </div>
                         </div>
@@ -294,13 +365,19 @@ export const ReportsView: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-4 text-[12px] text-[var(--text-secondary)]">
                   <span className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--positive)]/80" /> Assets
+                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--positive)]/80" />
+                    {' '}
+                    Assets
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--danger)]/80" /> Debts
+                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--danger)]/80" />
+                    {' '}
+                    Debts
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="w-3 h-[2.5px] rounded-full bg-[var(--accent)]" /> Net Worth
+                    <span className="w-3 h-[2.5px] rounded-full bg-[var(--accent)]" />
+                    {' '}
+                    Net Worth
                   </span>
                 </div>
               </div>
@@ -322,6 +399,9 @@ export const ReportsView: React.FC = () => {
               const totalExp = incomeExpenseData.reduce((s, p) => s + p.expense, 0);
               const net = totalInc - totalExp;
               const savingsRate = totalInc > 0 ? (net / totalInc) * 100 : 0;
+              let savingsAccent: 'positive' | 'neutral' | 'danger' = 'danger';
+              if (savingsRate >= 20) savingsAccent = 'positive';
+              else if (savingsRate >= 0) savingsAccent = 'neutral';
               return (
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                   <MetricCard label="Total Income" value={formatCents(totalInc)} accent="positive" />
@@ -334,7 +414,7 @@ export const ReportsView: React.FC = () => {
                   <MetricCard
                     label="Savings Rate"
                     value={`${savingsRate.toFixed(1)}%`}
-                    accent={savingsRate >= 20 ? 'positive' : savingsRate >= 0 ? 'neutral' : 'danger'}
+                    accent={savingsAccent}
                   />
                 </div>
               );
@@ -343,14 +423,18 @@ export const ReportsView: React.FC = () => {
             <div className="rounded-[22px] apple-card p-6">
               <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
                 <h3 className="font-display font-semibold text-[15.5px] text-[var(--text-primary)]">
-                  Monthly Cash Flow
+                  Monthly Income vs. Spending
                 </h3>
                 <div className="flex items-center gap-4 text-[12px] text-[var(--text-secondary)]">
                   <span className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--positive)]" /> Income
+                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--positive)]" />
+                    {' '}
+                    Income
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)]" /> Expense
+                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--danger)]/80" />
+                    {' '}
+                    Expense
                   </span>
                 </div>
               </div>
@@ -364,13 +448,44 @@ export const ReportsView: React.FC = () => {
 
             {/* Clean Tabular Breakdown */}
             <div className="rounded-[20px] apple-card overflow-hidden">
-              <table className="w-full text-left border-collapse">
-                <thead className="border-b border-[var(--border-subtle)] bg-[var(--surface-nested)]/45 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
+              <div className="sm:hidden divide-y divide-[var(--border-subtle)]">
+                {incomeExpenseData.map((pt) => (
+                  <div key={pt.month} className="px-4 py-3.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14px] font-medium text-[var(--text-primary)]">
+                        {formatMonthLabel(pt.month, 'long')}
+                      </span>
+                      <span
+                        className={`font-mono-num text-[14px] font-semibold ${
+                          pt.net >= 0 ? 'text-[var(--positive)]' : 'text-[var(--danger)]'
+                        }`}
+                      >
+                        {formatCents(pt.net, { showSign: true })}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[12.5px] text-[var(--text-tertiary)] font-mono-num">
+                      <span>
+                        In
+                        {' '}
+                        <span className="text-[var(--positive)]">{formatCents(pt.income)}</span>
+                      </span>
+                      <span>
+                        Out
+                        {' '}
+                        <span className="text-[var(--text-secondary)]">{formatCents(pt.expense)}</span>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <table className="hidden sm:table w-full text-left border-collapse">
+                <thead className="border-b border-[var(--border-subtle)] bg-[var(--surface-nested)]/45 text-[13px] font-medium text-[var(--text-tertiary)]">
                   <tr>
                     <th className="py-3 px-5">Month</th>
                     <th className="py-3 px-5 text-right">Income</th>
                     <th className="py-3 px-5 text-right">Expenses</th>
-                    <th className="py-3 px-5 text-right">Net Cash Flow</th>
+                    <th className="py-3 px-5 text-right">Net</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)] text-[13.5px]">
@@ -400,384 +515,6 @@ export const ReportsView: React.FC = () => {
           </div>
         )}
       </div>
-    </div>
-  );
-};
-
-const MetricCard: React.FC<{
-  label: string;
-  value: string;
-  accent?: 'positive' | 'danger' | 'warning' | 'neutral';
-}> = ({ label, value, accent = 'neutral' }) => {
-  const color =
-    accent === 'positive'
-      ? 'text-[var(--positive)]'
-      : accent === 'danger'
-      ? 'text-[var(--danger)]'
-      : accent === 'warning'
-      ? 'text-[var(--warning)]'
-      : 'text-[var(--text-primary)]';
-  return (
-    <div className="p-4.5 rounded-[18px] apple-card">
-      <div className="text-[13px] font-medium text-[var(--text-secondary)]">
-        {label}
-      </div>
-      <div className={`font-mono-num text-[22px] font-bold mt-1.5 tracking-[-0.025em] ${color}`}>
-        {value}
-      </div>
-    </div>
-  );
-};
-
-const SpendingRingChart: React.FC<{
-  items: { categoryId: string; categoryName: string; amount: number; percentage: number; color: string }[];
-  total: number;
-  hoveredId: string | null;
-  onHover: (id: string | null) => void;
-}> = ({ items, total, hoveredId, onHover }) => {
-  const size = 236;
-  const strokeWidth = 24;
-  const radius = (size - strokeWidth - 6) / 2;
-  const circumference = 2 * Math.PI * radius;
-
-  const hoveredItem = hoveredId ? items.find((i) => i.categoryId === hoveredId) : null;
-
-  let cumulativePercent = 0;
-
-  return (
-    <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke="var(--control-bg)"
-          strokeWidth={strokeWidth}
-        />
-        {items.map((item) => {
-          const fraction = item.percentage / 100;
-          const dash = Math.max(0, fraction * circumference - 3);
-          const offset = -cumulativePercent * circumference;
-          cumulativePercent += fraction;
-          const isHovered = hoveredId === item.categoryId;
-          return (
-            <circle
-              key={item.categoryId}
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              fill="none"
-              stroke={item.color}
-              strokeWidth={isHovered ? strokeWidth + 5 : strokeWidth}
-              strokeDasharray={`${dash} ${circumference}`}
-              strokeDashoffset={offset}
-              strokeLinecap="butt"
-              className="cursor-pointer transition-[stroke-width,opacity] duration-200"
-              opacity={hoveredId && !isHovered ? 0.32 : 1}
-              onMouseEnter={() => onHover(item.categoryId)}
-              onMouseLeave={() => onHover(null)}
-            />
-          );
-        })}
-      </svg>
-
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-9 pointer-events-none">
-        <span className="text-[13px] font-medium text-[var(--text-secondary)] truncate max-w-full">
-          {hoveredItem ? hoveredItem.categoryName : 'Total spent'}
-        </span>
-        <span className="font-mono-num text-[22px] font-bold tracking-[-0.025em] text-[var(--text-primary)] mt-0.5">
-          {formatCents(hoveredItem ? hoveredItem.amount : total)}
-        </span>
-        {hoveredItem && (
-          <span className="text-[12px] font-mono-num font-medium text-[var(--text-secondary)] mt-0.5">
-            {hoveredItem.percentage.toFixed(1)}%
-          </span>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const NetWorthChart: React.FC<{
-  points: { month: string; assets: number; debts: number; netWorth: number }[];
-  hoveredIdx: number | null;
-  onHover: (idx: number | null) => void;
-}> = ({ points, hoveredIdx, onHover }) => {
-  if (points.length === 0) return null;
-
-  const width = 760;
-  const height = 260;
-  const pad = { top: 20, right: 20, bottom: 34, left: 64 };
-  const innerW = width - pad.left - pad.right;
-  const innerH = height - pad.top - pad.bottom;
-
-  const maxVal = Math.max(
-    10000,
-    ...points.map((p) => Math.max(p.assets, p.debts, p.netWorth))
-  );
-  const yScale = (val: number) => pad.top + innerH - (Math.max(0, val) / maxVal) * innerH;
-  const stepX = innerW / points.length;
-  const barW = Math.min(28, stepX * 0.28);
-
-  const linePath = points
-    .map((p, i) => {
-      const cx = pad.left + i * stepX + stepX / 2;
-      const cy = yScale(p.netWorth);
-      return `${i === 0 ? 'M' : 'L'} ${cx} ${cy}`;
-    })
-    .join(' ');
-
-  const hovered = hoveredIdx !== null ? points[hoveredIdx] : null;
-
-  return (
-    <div className="relative">
-      {hovered && (
-        <div className="mb-3 px-4 py-2 rounded-full bg-[var(--surface-nested)] inline-flex flex-wrap items-center gap-4 text-[12.5px]">
-          <span className="font-semibold text-[var(--text-primary)]">
-            {formatMonthLabel(hovered.month, 'long')}
-          </span>
-          <span className="text-[var(--text-secondary)]">
-            Assets <strong className="font-mono-num text-[var(--positive)]">{formatCents(hovered.assets)}</strong>
-          </span>
-          <span className="text-[var(--text-secondary)]">
-            Debts <strong className="font-mono-num text-[var(--danger)]">{formatCents(hovered.debts)}</strong>
-          </span>
-          <span className="text-[var(--text-secondary)]">
-            Net Worth <strong className="font-mono-num text-[var(--accent)]">{formatCents(hovered.netWorth)}</strong>
-          </span>
-        </div>
-      )}
-
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
-        {[0, 0.25, 0.5, 0.75, 1].map((t) => {
-          const y = pad.top + innerH * (1 - t);
-          return (
-            <g key={t}>
-              <line
-                x1={pad.left}
-                x2={width - pad.right}
-                y1={y}
-                y2={y}
-                stroke="var(--border)"
-                strokeDasharray={t === 0 ? undefined : '3 3'}
-              />
-              <text
-                x={pad.left - 8}
-                y={y + 4}
-                textAnchor="end"
-                className="fill-[var(--text-tertiary)] text-[10.5px] font-mono-num"
-              >
-                {formatCents(Math.round(maxVal * t), { compact: true })}
-              </text>
-            </g>
-          );
-        })}
-
-        {points.map((p, i) => {
-          const cx = pad.left + i * stepX + stepX / 2;
-          const assetsY = yScale(p.assets);
-          const debtsY = yScale(p.debts);
-          const base = pad.top + innerH;
-          const isHov = hoveredIdx === i;
-
-          return (
-            <g
-              key={p.month}
-              className="cursor-pointer"
-              onMouseEnter={() => onHover(i)}
-              onMouseLeave={() => onHover(null)}
-            >
-              <rect
-                x={pad.left + i * stepX}
-                y={pad.top}
-                width={stepX}
-                height={innerH}
-                fill={isHov ? 'var(--row-hover)' : 'transparent'}
-                rx={8}
-              />
-              <rect
-                x={cx - barW - 2}
-                y={assetsY}
-                width={barW}
-                height={Math.max(0, base - assetsY)}
-                rx={5}
-                fill="var(--positive)"
-                opacity={isHov ? 0.95 : 0.72}
-              />
-              <rect
-                x={cx + 2}
-                y={debtsY}
-                width={barW}
-                height={Math.max(0, base - debtsY)}
-                rx={5}
-                fill="var(--danger)"
-                opacity={isHov ? 0.95 : 0.72}
-              />
-              <text
-                x={cx}
-                y={height - 10}
-                textAnchor="middle"
-                className="fill-[var(--text-secondary)] text-[11px] font-medium"
-              >
-                {formatMonthLabel(p.month, 'short').split(' ')[0]}
-              </text>
-            </g>
-          );
-        })}
-
-        <path
-          d={linePath}
-          fill="none"
-          stroke="var(--accent)"
-          strokeWidth={2.5}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-        />
-        {points.map((p, i) => {
-          const cx = pad.left + i * stepX + stepX / 2;
-          const cy = yScale(p.netWorth);
-          return (
-            <circle
-              key={`dot_${p.month}`}
-              cx={cx}
-              cy={cy}
-              r={hoveredIdx === i ? 5.5 : 3.5}
-              fill="var(--surface)"
-              stroke="var(--accent)"
-              strokeWidth={2.5}
-              className="pointer-events-none"
-            />
-          );
-        })}
-      </svg>
-    </div>
-  );
-};
-
-const IncomeExpenseChart: React.FC<{
-  points: { month: string; income: number; expense: number; net: number }[];
-  hoveredIdx: number | null;
-  onHover: (idx: number | null) => void;
-}> = ({ points, hoveredIdx, onHover }) => {
-  if (points.length === 0) return null;
-
-  const width = 760;
-  const height = 250;
-  const pad = { top: 20, right: 20, bottom: 34, left: 64 };
-  const innerW = width - pad.left - pad.right;
-  const innerH = height - pad.top - pad.bottom;
-
-  const maxVal = Math.max(10000, ...points.map((p) => Math.max(p.income, p.expense)));
-  const yScale = (val: number) => pad.top + innerH - (Math.max(0, val) / maxVal) * innerH;
-  const stepX = innerW / points.length;
-  const barW = Math.min(32, stepX * 0.3);
-
-  const hovered = hoveredIdx !== null ? points[hoveredIdx] : null;
-
-  return (
-    <div>
-      {hovered && (
-        <div className="mb-3 px-4 py-2 rounded-full bg-[var(--surface-nested)] inline-flex flex-wrap items-center gap-4 text-[12.5px]">
-          <span className="font-semibold text-[var(--text-primary)]">
-            {formatMonthLabel(hovered.month, 'long')}
-          </span>
-          <span className="text-[var(--text-secondary)]">
-            Income <strong className="font-mono-num text-[var(--positive)]">{formatCents(hovered.income)}</strong>
-          </span>
-          <span className="text-[var(--text-secondary)]">
-            Expense <strong className="font-mono-num text-[var(--accent)]">{formatCents(hovered.expense)}</strong>
-          </span>
-          <span className="text-[var(--text-secondary)]">
-            Net{' '}
-            <strong
-              className={`font-mono-num ${
-                hovered.net >= 0 ? 'text-[var(--positive)]' : 'text-[var(--danger)]'
-              }`}
-            >
-              {formatCents(hovered.net, { showSign: true })}
-            </strong>
-          </span>
-        </div>
-      )}
-
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
-        {[0, 0.25, 0.5, 0.75, 1].map((t) => {
-          const y = pad.top + innerH * (1 - t);
-          return (
-            <g key={t}>
-              <line
-                x1={pad.left}
-                x2={width - pad.right}
-                y1={y}
-                y2={y}
-                stroke="var(--border)"
-                strokeDasharray={t === 0 ? undefined : '3 3'}
-              />
-              <text
-                x={pad.left - 8}
-                y={y + 4}
-                textAnchor="end"
-                className="fill-[var(--text-tertiary)] text-[10.5px] font-mono-num"
-              >
-                {formatCents(Math.round(maxVal * t), { compact: true })}
-              </text>
-            </g>
-          );
-        })}
-
-        {points.map((p, i) => {
-          const cx = pad.left + i * stepX + stepX / 2;
-          const incY = yScale(p.income);
-          const expY = yScale(p.expense);
-          const base = pad.top + innerH;
-          const isHov = hoveredIdx === i;
-
-          return (
-            <g
-              key={p.month}
-              className="cursor-pointer"
-              onMouseEnter={() => onHover(i)}
-              onMouseLeave={() => onHover(null)}
-            >
-              <rect
-                x={pad.left + i * stepX}
-                y={pad.top}
-                width={stepX}
-                height={innerH}
-                fill={isHov ? 'var(--row-hover)' : 'transparent'}
-                rx={8}
-              />
-              <rect
-                x={cx - barW - 3}
-                y={incY}
-                width={barW}
-                height={Math.max(0, base - incY)}
-                rx={6}
-                fill="var(--positive)"
-                opacity={isHov ? 1 : 0.85}
-              />
-              <rect
-                x={cx + 3}
-                y={expY}
-                width={barW}
-                height={Math.max(0, base - expY)}
-                rx={6}
-                fill="var(--accent)"
-                opacity={isHov ? 1 : 0.85}
-              />
-              <text
-                x={cx}
-                y={height - 10}
-                textAnchor="middle"
-                className="fill-[var(--text-secondary)] text-[11px] font-medium"
-              >
-                {formatMonthLabel(p.month, 'short').split(' ')[0]}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
     </div>
   );
 };

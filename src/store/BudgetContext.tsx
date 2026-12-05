@@ -1,4 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
+} from 'react';
 import type {
   Account,
   AccountBalances,
@@ -6,17 +8,32 @@ import type {
   ActiveView,
   BudgetFilter,
   BudgetState,
-  Category,
+  CardPaydownTarget,
   CategoryTarget,
+  CategoryTier,
   MonthComputed,
+  PaycheckPlanMonth,
+  ScheduledTransaction,
   ThemeMode,
   ToastItem,
   Transaction,
   TransactionSplit,
 } from '../types/budget';
 import { computeAccountBalances, computeAllMonths } from '../engine/budgetEngine';
+import { advanceScheduleDate } from '../engine/cashFlowEngine';
+import { seedPaycheckPlanMonth } from '../engine/paycheckPlanEngine';
+import type { RealCashState } from '../engine/realCash';
 import { createBlankBudgetState, createSeedBudgetState, CURRENT_SCHEMA_VERSION } from '../data/seedData';
-import { addMonths, formatCents, generateId, getCurrentMonthKey, getTodayISO } from '../utils/format';
+import {
+  addMonths, formatCents, generateId, getCurrentMonthKey, getTodayISO,
+} from '../utils/format';
+
+export const emptyRealCash = (): RealCashState => ({
+  cashAccounts: [{ id: 'bank', name: 'Starting Cash', startingBalance: 0 }],
+  income: [],
+  categories: [],
+  upcomingBills: [],
+});
 
 const STORAGE_KEY = 'santana_budget_state_v1';
 const THEME_STORAGE_KEY = 'santana_budget_theme_v1';
@@ -33,8 +50,64 @@ export interface SaveTransactionInput {
   splits?: TransactionSplit[];
 }
 
+export type SaveScheduledInput = Omit<ScheduledTransaction, 'id'>;
+
+function buildTransactionsFromSchedule(
+  sched: ScheduledTransaction,
+  accounts: Account[],
+  date: string,
+  amount: number,
+): Transaction[] {
+  const id = generateId('tx');
+  if (sched.transferAccountId && sched.transferAccountId !== sched.accountId) {
+    const fromAcc = accounts.find((a) => a.id === sched.accountId);
+    const toAcc = accounts.find((a) => a.id === sched.transferAccountId);
+    const pairId = generateId('tx');
+    return [
+      {
+        id,
+        accountId: sched.accountId,
+        date,
+        payee: `Transfer : ${toAcc?.name ?? 'Account'}`,
+        categoryId: null,
+        memo: sched.memo,
+        amount,
+        cleared: 'cleared',
+        transferAccountId: sched.transferAccountId,
+        transferTransactionId: pairId,
+      },
+      {
+        id: pairId,
+        accountId: sched.transferAccountId,
+        date,
+        payee: `Transfer : ${fromAcc?.name ?? 'Account'}`,
+        categoryId: null,
+        memo: sched.memo,
+        amount: -amount,
+        cleared: 'cleared',
+        transferAccountId: sched.accountId,
+        transferTransactionId: id,
+      },
+    ];
+  }
+  return [
+    {
+      id,
+      accountId: sched.accountId,
+      date,
+      payee: sched.payee.trim() || 'Scheduled Item',
+      categoryId: sched.categoryId,
+      memo: sched.memo,
+      amount,
+      cleared: 'cleared',
+    },
+  ];
+}
+
 interface BudgetContextValue {
   state: BudgetState;
+  realCash: RealCashState;
+  setRealCash: (updater: (prev: RealCashState) => RealCashState) => void;
   allMonths: Record<string, MonthComputed>;
   currentMonthData: MonthComputed;
   accountBalances: Record<string, AccountBalances>;
@@ -65,10 +138,21 @@ interface BudgetContextValue {
   setIsAddAccountOpen: (open: boolean) => void;
   isSettingsOpen: boolean;
   setIsSettingsOpen: (open: boolean) => void;
+  isGuidedSetupOpen: boolean;
+  setIsGuidedSetupOpen: (open: boolean) => void;
+  isQuickAddOpen: boolean;
+  setIsQuickAddOpen: (open: boolean) => void;
+  isCsvImportOpen: boolean;
+  setIsCsvImportOpen: (open: boolean) => void;
+  csvImportAccountId: string | null;
+  openCsvImport: (accountId?: string) => void;
   reconcileAccountId: string | null;
   setReconcileAccountId: (accountId: string | null) => void;
+  editingAccountId: string | null;
+  setEditingAccountId: (accountId: string | null) => void;
   // Budget Mutations
   setAssigned: (month: string, categoryId: string, cents: number) => void;
+  applyPaydayPlan: (month: string, additions: Record<string, number>) => void;
   setIncomeReceived: (month: string, categoryId: string, targetCents: number) => void;
   moveMoney: (month: string, fromId: string, toId: string, cents: number) => void;
   autoAssignUnderfunded: (month: string, categoryId?: string) => void;
@@ -83,18 +167,66 @@ interface BudgetContextValue {
   reorderCategoryGroup: (id: string, direction: 'up' | 'down') => void;
   moveCategoryGroupTo: (draggedId: string, targetId: string, position?: 'before' | 'after') => void;
   addCategory: (groupId: string, name: string) => void;
-  updateCategory: (id: string, patch: { name?: string; note?: string; target?: CategoryTarget | undefined }) => void;
+  updateCategory: (
+    id: string,
+    patch: {
+      name?: string;
+      note?: string;
+      target?: CategoryTarget | undefined;
+      tier?: CategoryTier;
+      dueDay?: number | undefined;
+    },
+  ) => void;
   deleteCategory: (id: string) => void;
   reorderCategory: (id: string, direction: 'up' | 'down') => void;
   moveCategoryTo: (draggedCatId: string, targetGroupId: string, targetCatId?: string) => void;
   // Account & Transaction Mutations
-  addAccount: (name: string, type: AccountType, startingBalanceCents: number) => Account;
+  addAccount: (
+    name: string,
+    type: AccountType,
+    startingBalanceCents: number,
+    includeInBudget?: boolean,
+  ) => Account;
+  updateAccount: (
+    accountId: string,
+    patch: {
+      name?: string;
+      type?: AccountType;
+      includeInBudget?: boolean;
+      safetyCushion?: number;
+      closed?: boolean;
+    },
+  ) => void;
+  deleteAccount: (accountId: string) => void;
+  updateAccountSettings: (
+    accountId: string,
+    patch: { safetyCushion?: number; cardPaydownTarget?: CardPaydownTarget | undefined },
+  ) => void;
   toggleAccountInBudget: (accountId: string) => void;
   saveTransaction: (input: SaveTransactionInput, existingId?: string) => void;
+  importTransactionsBatch: (txs: Omit<Transaction, 'id'>[]) => void;
   deleteTransaction: (id: string) => void;
   toggleCleared: (id: string) => void;
   reconcileAccount: (accountId: string, bankBalanceCents: number, createAdjustment: boolean) => void;
+  // Scheduled Bills & Paychecks
+  saveScheduledTransaction: (input: SaveScheduledInput, existingId?: string) => void;
+  deleteScheduledTransaction: (id: string) => void;
+  toggleScheduledPaused: (id: string) => void;
+  confirmScheduledOccurrence: (
+    scheduleId: string,
+    overrideAmountCents?: number,
+    overrideDate?: string,
+  ) => void;
+  skipScheduledOccurrence: (scheduleId: string) => void;
+  // Paycheck Planning
+  getPaycheckPlanMonth: (monthKey: string) => PaycheckPlanMonth;
+  updatePaycheckPlanMonth: (
+    monthKey: string,
+    updater: (prev: PaycheckPlanMonth) => PaycheckPlanMonth,
+  ) => void;
+  resetPaycheckPlanMonth: (monthKey: string) => void;
   // Data Controls
+  applyGuidedSetup: (nextState: BudgetState) => void;
   resetToSampleData: () => void;
   startFreshBlank: () => void;
   importBudgetJson: (raw: string) => { ok: boolean; error?: string };
@@ -133,6 +265,13 @@ function loadInitialTheme(): ThemeMode {
 
 export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<BudgetState>(loadInitialState);
+  const realCash = state.realCash ?? emptyRealCash();
+  const setRealCash = useCallback(
+    (updater: (prev: RealCashState) => RealCashState) => {
+      setState((prev) => ({ ...prev, realCash: updater(prev.realCash ?? emptyRealCash()) }));
+    },
+    [],
+  );
   const [activeView, setActiveView] = useState<ActiveView>('budget');
   const [activeAccountId, setActiveAccountId] = useState<string>('all');
   const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthKey);
@@ -140,9 +279,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [budgetFilter, setBudgetFilter] = useState<BudgetFilter>('all');
 
   const [theme, setThemeState] = useState<ThemeMode>(loadInitialTheme);
-  const [systemDark, setSystemDark] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)').matches : false
-  );
+  const [systemDark, setSystemDark] = useState<boolean>(() => (typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)').matches : false));
 
   // Modals
   const [isAddTxOpen, setIsAddTxOpen] = useState(false);
@@ -150,14 +287,21 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [defaultTxAccountId, setDefaultTxAccountId] = useState<string | null>(null);
   const [isAddAccountOpen, setIsAddAccountOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isGuidedSetupOpen, setIsGuidedSetupOpen] = useState(false);
+  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
+  const [csvImportAccountId, setCsvImportAccountId] = useState<string | null>(null);
   const [reconcileAccountId, setReconcileAccountId] = useState<string | null>(null);
+  const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const pushToast = useCallback((message: string, detail?: string, undo?: () => void) => {
     const id = generateId('toast');
-    setToasts((prev) => [...prev.slice(-2), { id, message, detail, undo }]);
+    setToasts((prev) => [...prev.slice(-2), {
+      id, message, detail, undo,
+    }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 5200);
@@ -169,7 +313,9 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Persist budget state (SQLite via /api/budget + localStorage cache)
   const dbHydratedRef = useRef(false);
+  const [dbHydrated, setDbHydrated] = useState(false);
   const skipNextSaveRef = useRef(false);
+  const autoPostedOnceRef = useRef(false);
 
   // Hydrate authoritative state from SQLite on initial mount
   useEffect(() => {
@@ -201,6 +347,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       } finally {
         if (!cancelled) {
           dbHydratedRef.current = true;
+          setDbHydrated(true);
         }
       }
     })();
@@ -210,6 +357,57 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Auto-post due recurring rules marked autoPost after initial hydration
+  useEffect(() => {
+    if (!dbHydrated || autoPostedOnceRef.current) return;
+    autoPostedOnceRef.current = true;
+
+    const today = getTodayISO();
+    const schedules = state.scheduledTransactions ?? [];
+    const hasDueAuto = schedules.some((s) => !s.paused && s.autoPost && s.nextDate <= today);
+    if (!hasDueAuto) return;
+
+    let postedCount = 0;
+    setState((prev) => {
+      const nextTxs = [...prev.transactions];
+      const nextSchedules: ScheduledTransaction[] = [];
+
+      for (const sc of prev.scheduledTransactions ?? []) {
+        if (sc.paused || !sc.autoPost || sc.nextDate > today) {
+          nextSchedules.push(sc);
+          continue;
+        }
+        let cursor: string | null = sc.nextDate;
+        let guard = 0;
+        while (cursor && cursor <= today && guard < 12) {
+          nextTxs.push(...buildTransactionsFromSchedule(sc, prev.accounts, cursor, sc.amount));
+          postedCount += 1;
+          cursor = advanceScheduleDate(cursor, sc.frequency);
+          guard += 1;
+        }
+        if (cursor) {
+          nextSchedules.push({ ...sc, nextDate: cursor });
+        }
+      }
+
+      return {
+        ...prev,
+        transactions: nextTxs,
+        scheduledTransactions: nextSchedules,
+      };
+    });
+
+    if (postedCount > 0) {
+      pushToast(
+        `Auto-posted ${postedCount} scheduled ${postedCount === 1 ? 'item' : 'items'}`,
+        'Updated real cash balances',
+      );
+    }
+    if (state.accounts.length === 0) {
+      setIsGuidedSetupOpen(true);
+    }
+  }, [dbHydrated, state.scheduledTransactions, state.accounts.length, pushToast]);
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -217,10 +415,10 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // Ignore storage quota errors
     }
 
-    if (!dbHydratedRef.current) return;
+    if (!dbHydratedRef.current) return undefined;
     if (skipNextSaveRef.current) {
       skipNextSaveRef.current = false;
-      return;
+      return undefined;
     }
 
     const timer = setTimeout(() => {
@@ -244,7 +442,12 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  const resolvedTheme: 'light' | 'dark' = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
+  let resolvedTheme: 'light' | 'dark' = 'light';
+  if (theme === 'system') {
+    resolvedTheme = systemDark ? 'dark' : 'light';
+  } else {
+    resolvedTheme = theme;
+  }
 
   useEffect(() => {
     const root = document.documentElement;
@@ -266,23 +469,23 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Computed Budget Engine
   const allMonths = useMemo(() => computeAllMonths(state, selectedMonth), [state, selectedMonth]);
-  const currentMonthData = useMemo<MonthComputed>(() => {
-    return (
-      allMonths[selectedMonth] ?? {
-        month: selectedMonth,
-        inflowsToRta: 0,
-        totalAssigned: 0,
-        prevCashOverspending: 0,
-        readyToAssign: 0,
-        totalActivity: 0,
-        totalAvailable: 0,
-        totalUnderfunded: 0,
-        totalOverspentCash: 0,
-        totalOverspentCredit: 0,
-        categories: {},
-      }
-    );
-  }, [allMonths, selectedMonth]);
+  const currentMonthData = useMemo<MonthComputed>(() => (
+    allMonths[selectedMonth] ?? {
+      month: selectedMonth,
+      inflowsToRta: 0,
+      totalAssigned: 0,
+      prevCashOverspending: 0,
+      readyToAssign: 0,
+      assignedInFuture: 0,
+      futureOverassigned: 0,
+      totalActivity: 0,
+      totalAvailable: 0,
+      totalUnderfunded: 0,
+      totalOverspentCash: 0,
+      totalOverspentCredit: 0,
+      categories: {},
+    }
+  ), [allMonths, selectedMonth]);
 
   const accountBalances = useMemo(() => computeAccountBalances(state), [state]);
 
@@ -308,6 +511,11 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setEditingTx(null);
   }, []);
 
+  const openCsvImport = useCallback((accountId?: string) => {
+    setCsvImportAccountId(accountId && accountId !== 'all' ? accountId : null);
+    setIsCsvImportOpen(true);
+  }, []);
+
   // Budget Mutations
   const setAssigned = useCallback((month: string, categoryId: string, cents: number) => {
     setState((prev) => ({
@@ -322,21 +530,53 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }));
   }, []);
 
+  const applyPaydayPlan = useCallback(
+    (month: string, additions: Record<string, number>) => {
+      const entries = Object.entries(additions).filter(([, cents]) => cents > 0);
+      if (entries.length === 0) return;
+
+      const snapshot = state.assignments;
+      const totalAdded = entries.reduce((sum, [, cents]) => sum + cents, 0);
+
+      setState((prev) => {
+        const monthMap = { ...(prev.assignments[month] ?? {}) };
+        for (const [catId, cents] of entries) {
+          monthMap[catId] = (monthMap[catId] ?? 0) + cents;
+        }
+        return {
+          ...prev,
+          assignments: {
+            ...prev.assignments,
+            [month]: monthMap,
+          },
+        };
+      });
+
+      pushToast(
+        `Planned ${formatCents(totalAdded)}`,
+        `Funded ${entries.length} ${entries.length === 1 ? 'category' : 'categories'}`,
+        () => {
+          setState((prev) => ({ ...prev, assignments: snapshot }));
+        },
+      );
+    },
+    [state.assignments, pushToast],
+  );
+
   const setIncomeReceived = useCallback(
     (month: string, categoryId: string, targetCents: number) => {
       const clampedTarget = Math.max(0, Math.round(targetCents));
       setState((prev) => {
-        const budgetAcc =
-          prev.accounts.find((a) => !a.closed && a.includeInBudget !== false && a.type !== 'credit') ??
-          prev.accounts.find((a) => !a.closed && a.type !== 'credit') ??
-          prev.accounts[0];
+        const budgetAcc = prev.accounts.find((a) => !a.closed && a.includeInBudget !== false && a.type !== 'credit')
+          ?? prev.accounts.find((a) => !a.closed && a.type !== 'credit')
+          ?? prev.accounts[0];
         if (!budgetAcc) return prev;
 
         const adjId = `tx_inc_adj_${month}_${categoryId}`;
         const budgetAccIds = new Set(
           prev.accounts
             .filter((a) => a.includeInBudget !== false && a.type !== 'credit')
-            .map((a) => a.id)
+            .map((a) => a.id),
         );
 
         // Sum existing cash activity for this income category in this month, excluding our adjustment row
@@ -379,7 +619,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       });
     },
-    []
+    [],
   );
 
   const moveMoney = useCallback(
@@ -406,13 +646,13 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       });
 
-      const fromLabel = fromId === 'rta' ? 'Ready to Assign' : fromCat?.name ?? 'Category';
-      const toLabel = toId === 'rta' ? 'Ready to Assign' : toCat?.name ?? 'Category';
+      const fromLabel = fromId === 'rta' ? 'Cash to Plan' : fromCat?.name ?? 'Category';
+      const toLabel = toId === 'rta' ? 'Cash to Plan' : toCat?.name ?? 'Category';
       pushToast(`Moved ${formatCents(cents)}`, `${fromLabel} → ${toLabel}`, () => {
         setState((prev) => ({ ...prev, assignments: snapshot }));
       });
     },
-    [state.assignments, state.categories, pushToast]
+    [state.assignments, state.categories, pushToast],
   );
 
   const autoAssignUnderfunded = useCallback(
@@ -450,8 +690,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         for (const cat of cats) {
           const catData = mData.categories[cat.id];
           if (!catData || catData.targetUnderfunded <= 0) continue;
-          const amountToAssign =
-            mData.readyToAssign > 0 ? Math.min(catData.targetUnderfunded, remainingRta) : catData.targetUnderfunded;
+          const amountToAssign = mData.readyToAssign > 0 ? Math.min(catData.targetUnderfunded, remainingRta) : catData.targetUnderfunded;
           if (amountToAssign <= 0) break;
           monthMap[cat.id] = (monthMap[cat.id] ?? 0) + amountToAssign;
           remainingRta -= amountToAssign;
@@ -470,11 +709,11 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           `Funded ${fundedCount} underfunded ${fundedCount === 1 ? 'category' : 'categories'}`,
           () => {
             setState((prev) => ({ ...prev, assignments: snapshot }));
-          }
+          },
         );
       }
     },
-    [allMonths, state.assignments, state.categories, state.categoryGroups, pushToast]
+    [allMonths, state.assignments, state.categories, state.categoryGroups, pushToast],
   );
 
   const autoAssignLastMonthAssigned = useCallback(
@@ -488,7 +727,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const amt = prevAssignments[categoryId] ?? 0;
         monthMap[categoryId] = amt;
         setState((prev) => ({ ...prev, assignments: { ...prev.assignments, [month]: monthMap } }));
-        pushToast(`Matched Last Month`, `Assigned ${formatCents(amt)}`, () => {
+        pushToast('Matched Last Month', `Assigned ${formatCents(amt)}`, () => {
           setState((prev) => ({ ...prev, assignments: snapshot }));
         });
         return;
@@ -505,12 +744,12 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       if (count > 0) {
         setState((prev) => ({ ...prev, assignments: { ...prev.assignments, [month]: monthMap } }));
-        pushToast(`Assigned Last Month's Budget`, `Updated ${count} categories`, () => {
+        pushToast('Assigned Last Month\'s Budget', `Updated ${count} categories`, () => {
           setState((prev) => ({ ...prev, assignments: snapshot }));
         });
       }
     },
-    [state.assignments, state.categories, pushToast]
+    [state.assignments, state.categories, pushToast],
   );
 
   const autoAssignLastMonthSpent = useCallback(
@@ -525,7 +764,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const spent = Math.max(0, -(prevData.categories[categoryId]?.activity ?? 0));
         monthMap[categoryId] = spent;
         setState((prev) => ({ ...prev, assignments: { ...prev.assignments, [month]: monthMap } }));
-        pushToast(`Matched Last Month's Spending`, `Assigned ${formatCents(spent)}`, () => {
+        pushToast('Matched Last Month\'s Spending', `Assigned ${formatCents(spent)}`, () => {
           setState((prev) => ({ ...prev, assignments: snapshot }));
         });
         return;
@@ -542,12 +781,12 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       if (count > 0) {
         setState((prev) => ({ ...prev, assignments: { ...prev.assignments, [month]: monthMap } }));
-        pushToast(`Matched Last Month's Spending`, `Updated ${count} categories`, () => {
+        pushToast('Matched Last Month\'s Spending', `Updated ${count} categories`, () => {
           setState((prev) => ({ ...prev, assignments: snapshot }));
         });
       }
     },
-    [allMonths, state.assignments, state.categories, pushToast]
+    [allMonths, state.assignments, state.categories, pushToast],
   );
 
   const resetAssigned = useCallback(
@@ -568,7 +807,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setState((prev) => ({ ...prev, assignments: snapshot }));
       });
     },
-    [state.assignments, pushToast]
+    [state.assignments, pushToast],
   );
 
   // Category & Group Mutations
@@ -633,9 +872,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const orderMap = new Map(copy.map((g, i) => [g.id, i + 1]));
       return {
         ...prev,
-        categoryGroups: prev.categoryGroups.map((g) =>
-          orderMap.has(g.id) ? { ...g, sortOrder: orderMap.get(g.id)! } : g
-        ),
+        categoryGroups: prev.categoryGroups.map((g) => (orderMap.has(g.id) ? { ...g, sortOrder: orderMap.get(g.id)! } : g)),
       };
     });
   }, []);
@@ -684,7 +921,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       });
     },
-    []
+    [],
   );
 
   const addCategory = useCallback((groupId: string, name: string) => {
@@ -698,14 +935,25 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ...prev,
         categories: [
           ...prev.categories,
-          { id: generateId('cat'), groupId, name: trimmed, sortOrder: maxOrder + 1 },
+          {
+            id: generateId('cat'), groupId, name: trimmed, sortOrder: maxOrder + 1,
+          },
         ],
       };
     });
   }, []);
 
   const updateCategory = useCallback(
-    (id: string, patch: { name?: string; note?: string; target?: CategoryTarget | undefined }) => {
+    (
+      id: string,
+      patch: {
+        name?: string;
+        note?: string;
+        target?: CategoryTarget | undefined;
+        tier?: CategoryTier;
+        dueDay?: number | undefined;
+      },
+    ) => {
       setState((prev) => ({
         ...prev,
         categories: prev.categories.map((c) => {
@@ -715,11 +963,13 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ...(patch.name !== undefined ? { name: patch.name.trim() || c.name } : {}),
             ...(patch.note !== undefined ? { note: patch.note } : {}),
             ...('target' in patch ? { target: patch.target } : {}),
+            ...(patch.tier !== undefined ? { tier: patch.tier } : {}),
+            ...('dueDay' in patch ? { dueDay: patch.dueDay } : {}),
           };
         }),
       }));
     },
-    []
+    [],
   );
 
   const deleteCategory = useCallback((id: string) => {
@@ -753,9 +1003,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const orderMap = new Map(copy.map((c, i) => [c.id, i]));
       return {
         ...prev,
-        categories: prev.categories.map((c) =>
-          orderMap.has(c.id) ? { ...c, sortOrder: orderMap.get(c.id)! } : c
-        ),
+        categories: prev.categories.map((c) => (orderMap.has(c.id) ? { ...c, sortOrder: orderMap.get(c.id)! } : c)),
       };
     });
   }, []);
@@ -791,9 +1039,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           const orderMap = new Map(siblings.map((c, i) => [c.id, i]));
           return {
             ...prev,
-            categories: prev.categories.map((c) =>
-              orderMap.has(c.id) ? { ...c, sortOrder: orderMap.get(c.id)! } : c
-            ),
+            categories: prev.categories.map((c) => (orderMap.has(c.id) ? { ...c, sortOrder: orderMap.get(c.id)! } : c)),
           };
         }
 
@@ -831,12 +1077,17 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       });
     },
-    []
+    [],
   );
 
   // Account & Transaction Mutations
   const addAccount = useCallback(
-    (name: string, type: AccountType, startingBalanceCents: number): Account => {
+    (
+      name: string,
+      type: AccountType,
+      startingBalanceCents: number,
+      includeInBudget = true,
+    ): Account => {
       const accId = generateId('acc');
       const linkedPaymentCatId = type === 'credit' ? generateId('cat_cc') : undefined;
       const newAcc: Account = {
@@ -844,14 +1095,14 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         name: name.trim(),
         type,
         closed: false,
-        includeInBudget: false,
+        includeInBudget,
         linkedPaymentCategoryId: linkedPaymentCatId,
         createdAt: new Date().toISOString(),
       };
 
       setState((prev) => {
         let nextGroups = [...prev.categoryGroups];
-        let nextCats = [...prev.categories];
+        const nextCats = [...prev.categories];
 
         if (type === 'credit' && linkedPaymentCatId) {
           let ccGroup = nextGroups.find((g) => g.isCreditCardGroup);
@@ -898,31 +1149,215 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       });
 
-      pushToast(`Added ${newAcc.name}`, type === 'credit' ? 'Created paired Payment envelope' : undefined);
+      pushToast(`Added ${newAcc.name}`, type === 'credit' ? 'Created paired card payment line' : undefined);
       return newAcc;
     },
-    [pushToast]
+    [pushToast],
+  );
+
+  const updateAccount = useCallback(
+    (
+      accountId: string,
+      patch: {
+        name?: string;
+        type?: AccountType;
+        includeInBudget?: boolean;
+        safetyCushion?: number;
+        closed?: boolean;
+      },
+    ) => {
+      const target = state.accounts.find((a) => a.id === accountId);
+      if (!target) return;
+      const nextName = patch.name !== undefined ? patch.name.trim() : target.name;
+      if (!nextName) return;
+
+      const nextType = patch.type ?? target.type;
+      const needsLinkedCat = nextType === 'credit'
+        && (!target.linkedPaymentCategoryId
+          || !state.categories.some((c) => c.id === target.linkedPaymentCategoryId));
+      const newLinkedCatId = needsLinkedCat ? generateId('cat_cc') : target.linkedPaymentCategoryId;
+
+      setState((prev) => {
+        let nextGroups = [...prev.categoryGroups];
+        let nextCats = [...prev.categories];
+
+        if (needsLinkedCat && newLinkedCatId) {
+          let ccGroup = nextGroups.find((g) => g.isCreditCardGroup);
+          if (!ccGroup) {
+            ccGroup = {
+              id: 'grp_cc',
+              name: 'Credit Card Payments',
+              sortOrder: 0,
+              isCreditCardGroup: true,
+            };
+            nextGroups = [ccGroup, ...nextGroups];
+          }
+          const ccOrder = nextCats.filter((c) => c.groupId === ccGroup!.id).length;
+          nextCats.push({
+            id: newLinkedCatId,
+            groupId: ccGroup.id,
+            name: nextName,
+            sortOrder: ccOrder,
+            isCreditCardPayment: true,
+            linkedAccountId: accountId,
+          });
+        } else if (patch.name !== undefined && target.linkedPaymentCategoryId) {
+          nextCats = nextCats.map((c) => (
+            c.id === target.linkedPaymentCategoryId ? { ...c, name: nextName } : c
+          ));
+        }
+
+        const nextAccounts = prev.accounts.map((a) => {
+          if (a.id !== accountId) return a;
+          return {
+            ...a,
+            name: nextName,
+            type: nextType,
+            ...(patch.includeInBudget !== undefined
+              ? { includeInBudget: patch.includeInBudget }
+              : {}),
+            ...(patch.safetyCushion !== undefined
+              ? { safetyCushion: Math.max(0, Math.round(patch.safetyCushion)) }
+              : {}),
+            ...(patch.closed !== undefined ? { closed: patch.closed } : {}),
+            ...(newLinkedCatId ? { linkedPaymentCategoryId: newLinkedCatId } : {}),
+          };
+        });
+
+        return {
+          ...prev,
+          accounts: nextAccounts,
+          categoryGroups: nextGroups,
+          categories: nextCats,
+        };
+      });
+
+      pushToast(`Updated ${nextName}`);
+    },
+    [state.accounts, state.categories, pushToast],
+  );
+
+  const deleteAccount = useCallback(
+    (accountId: string) => {
+      const target = state.accounts.find((a) => a.id === accountId);
+      if (!target) return;
+
+      const snapshotAccounts = state.accounts;
+      const snapshotTxs = state.transactions;
+      const snapshotCategories = state.categories;
+      const snapshotScheds = state.scheduledTransactions ?? [];
+      const snapshotAssignments = state.assignments;
+
+      const pairedTransferIds = new Set(
+        snapshotTxs
+          .filter((t) => t.accountId === accountId && t.transferTransactionId)
+          .map((t) => t.transferTransactionId!),
+      );
+
+      setState((prev) => {
+        const nextAccounts = prev.accounts.filter((a) => a.id !== accountId);
+        const nextTxs = prev.transactions.filter(
+          (t) => t.accountId !== accountId && !pairedTransferIds.has(t.id),
+        );
+        const nextScheds = (prev.scheduledTransactions ?? []).filter(
+          (s) => s.accountId !== accountId && s.transferAccountId !== accountId,
+        );
+        const linkedCatId = target.linkedPaymentCategoryId;
+        const nextCats = linkedCatId
+          ? prev.categories.filter((c) => c.id !== linkedCatId)
+          : prev.categories;
+        const nextAssignments = { ...prev.assignments };
+        if (linkedCatId) {
+          for (const monthKey of Object.keys(nextAssignments)) {
+            if (linkedCatId in nextAssignments[monthKey]) {
+              const copy = { ...nextAssignments[monthKey] };
+              delete copy[linkedCatId];
+              nextAssignments[monthKey] = copy;
+            }
+          }
+        }
+
+        return {
+          ...prev,
+          accounts: nextAccounts,
+          transactions: nextTxs,
+          scheduledTransactions: nextScheds,
+          categories: nextCats,
+          assignments: nextAssignments,
+        };
+      });
+
+      setEditingAccountId(null);
+      if (activeAccountId === accountId) {
+        if (snapshotAccounts.length <= 1) {
+          setActiveAccountId('all');
+          setActiveView('budget');
+        } else {
+          setActiveAccountId('all');
+        }
+      }
+
+      pushToast(`Deleted ${target.name}`, undefined, () => {
+        setState((prev) => ({
+          ...prev,
+          accounts: snapshotAccounts,
+          transactions: snapshotTxs,
+          categories: snapshotCategories,
+          scheduledTransactions: snapshotScheds,
+          assignments: snapshotAssignments,
+        }));
+      });
+    },
+    [
+      state.accounts,
+      state.transactions,
+      state.categories,
+      state.scheduledTransactions,
+      state.assignments,
+      activeAccountId,
+      pushToast,
+    ],
+  );
+
+  const updateAccountSettings = useCallback(
+    (
+      accountId: string,
+      patch: { safetyCushion?: number; cardPaydownTarget?: CardPaydownTarget | undefined },
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        accounts: prev.accounts.map((a) => {
+          if (a.id !== accountId) return a;
+          return {
+            ...a,
+            ...(patch.safetyCushion !== undefined
+              ? { safetyCushion: Math.max(0, Math.round(patch.safetyCushion)) }
+              : {}),
+            ...('cardPaydownTarget' in patch ? { cardPaydownTarget: patch.cardPaydownTarget } : {}),
+          };
+        }),
+      }));
+    },
+    [],
   );
 
   const toggleAccountInBudget = useCallback(
     (accountId: string) => {
       const target = state.accounts.find((a) => a.id === accountId);
       if (!target) return;
-      const nextVal = target.includeInBudget === false ? true : false;
+      const nextVal = target.includeInBudget === false;
       setState((prev) => ({
         ...prev,
-        accounts: prev.accounts.map((a) =>
-          a.id === accountId ? { ...a, includeInBudget: nextVal } : a
-        ),
+        accounts: prev.accounts.map((a) => (a.id === accountId ? { ...a, includeInBudget: nextVal } : a)),
       }));
       pushToast(
         nextVal ? `${target.name} added to budget` : `${target.name} excluded from budget`,
         nextVal
           ? 'Transactions and balance now count toward your budget'
-          : 'Tracked in Accounts & Reports without affecting your budget'
+          : 'Tracked in Accounts & Reports without affecting your budget',
       );
     },
-    [state.accounts, pushToast]
+    [state.accounts, pushToast],
   );
 
   const saveTransaction = useCallback(
@@ -992,7 +1427,30 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return { ...prev, transactions: nextTxs };
       });
     },
-    []
+    [],
+  );
+
+  const importTransactionsBatch = useCallback(
+    (txs: Omit<Transaction, 'id'>[]) => {
+      if (txs.length === 0) return;
+      const snapshot = state.transactions;
+      const stamped: Transaction[] = txs.map((tx) => ({
+        ...tx,
+        id: generateId('tx'),
+      }));
+      setState((prev) => ({
+        ...prev,
+        transactions: [...stamped, ...prev.transactions],
+      }));
+      pushToast(
+        `Imported ${stamped.length} ${stamped.length === 1 ? 'transaction' : 'transactions'}`,
+        'Added from CSV statement',
+        () => {
+          setState((prev) => ({ ...prev, transactions: snapshot }));
+        },
+      );
+    },
+    [state.transactions, pushToast],
   );
 
   const deleteTransaction = useCallback(
@@ -1012,7 +1470,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setState((prev) => ({ ...prev, transactions: snapshot }));
       });
     },
-    [state.transactions, pushToast]
+    [state.transactions, pushToast],
   );
 
   const toggleCleared = useCallback((id: string) => {
@@ -1035,11 +1493,9 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const diff = bankBalanceCents - currentCleared;
 
       setState((prev) => {
-        const nextTxs = prev.transactions.map((t) =>
-          t.accountId === accountId && t.cleared === 'cleared'
-            ? { ...t, cleared: 'reconciled' as const }
-            : t
-        );
+        const nextTxs = prev.transactions.map((t) => (t.accountId === accountId && t.cleared === 'cleared'
+          ? { ...t, cleared: 'reconciled' as const }
+          : t));
 
         if (createAdjustment && diff !== 0) {
           nextTxs.push({
@@ -1057,30 +1513,208 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return {
           ...prev,
           transactions: nextTxs,
-          accounts: prev.accounts.map((a) =>
-            a.id === accountId ? { ...a, lastReconciledAt: new Date().toISOString() } : a
-          ),
+          accounts: prev.accounts.map((a) => (a.id === accountId ? { ...a, lastReconciledAt: new Date().toISOString() } : a)),
         };
       });
 
       pushToast(
-        `Reconciled ${acc?.name ?? 'Account'}`,
+        `Matched ${acc?.name ?? 'Account'} with Bank`,
         createAdjustment && diff !== 0
-          ? `Locked cleared entries + ${formatCents(diff, { showSign: true })} adjustment`
-          : 'All cleared transactions are now locked',
+          ? `Verified posted entries + ${formatCents(diff, { showSign: true })} adjustment`
+          : 'All posted transactions are now verified',
         () => {
           setState((prev) => ({
             ...prev,
             transactions: snapshotTxs,
             accounts: snapshotAccounts,
           }));
-        }
+        },
       );
     },
-    [state.transactions, state.accounts, accountBalances, pushToast]
+    [state.transactions, state.accounts, accountBalances, pushToast],
+  );
+
+  const saveScheduledTransaction = useCallback(
+    (input: SaveScheduledInput, existingId?: string) => {
+      const id = existingId ?? generateId('sched');
+      const item: ScheduledTransaction = {
+        ...input,
+        id,
+        payee: input.payee.trim() || 'Scheduled Item',
+        memo: input.memo.trim(),
+      };
+      setState((prev) => {
+        const list = prev.scheduledTransactions ?? [];
+        const exists = list.some((s) => s.id === id);
+        const parsedDay = Number.parseInt(item.nextDate.slice(8, 10), 10);
+        const syncDueDay = !item.transferAccountId
+          && item.amount < 0
+          && item.categoryId
+          && parsedDay >= 1
+          && parsedDay <= 31;
+
+        return {
+          ...prev,
+          scheduledTransactions: exists
+            ? list.map((s) => (s.id === id ? item : s))
+            : [...list, item],
+          categories: syncDueDay
+            ? prev.categories.map((c) => (
+              c.id === item.categoryId
+                ? { ...c, tier: 'bill', dueDay: parsedDay }
+                : c
+            ))
+            : prev.categories,
+        };
+      });
+      pushToast(existingId ? 'Updated scheduled item' : 'Added scheduled item', item.payee);
+    },
+    [pushToast],
+  );
+
+  const deleteScheduledTransaction = useCallback(
+    (id: string) => {
+      const snapshot = state.scheduledTransactions ?? [];
+      setState((prev) => ({
+        ...prev,
+        scheduledTransactions: (prev.scheduledTransactions ?? []).filter((s) => s.id !== id),
+      }));
+      pushToast('Removed scheduled item', undefined, () => {
+        setState((prev) => ({ ...prev, scheduledTransactions: snapshot }));
+      });
+    },
+    [state.scheduledTransactions, pushToast],
+  );
+
+  const toggleScheduledPaused = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      scheduledTransactions: (prev.scheduledTransactions ?? []).map((s) => (
+        s.id === id ? { ...s, paused: !s.paused } : s
+      )),
+    }));
+  }, []);
+
+  const confirmScheduledOccurrence = useCallback(
+    (scheduleId: string, overrideAmountCents?: number, overrideDate?: string) => {
+      const target = (state.scheduledTransactions ?? []).find((s) => s.id === scheduleId);
+      if (!target) return;
+
+      const snapshotTxs = state.transactions;
+      const snapshotScheds = state.scheduledTransactions ?? [];
+      const postDate = overrideDate ?? target.nextDate;
+      const postAmount = overrideAmountCents ?? target.amount;
+      const nextNextDate = advanceScheduleDate(target.nextDate, target.frequency);
+
+      setState((prev) => {
+        const sc = (prev.scheduledTransactions ?? []).find((s) => s.id === scheduleId);
+        if (!sc) return prev;
+        const created = buildTransactionsFromSchedule(sc, prev.accounts, postDate, postAmount);
+        const remainingSchedules = (prev.scheduledTransactions ?? [])
+          .map((item) => {
+            if (item.id !== scheduleId) return item;
+            if (!nextNextDate) return null;
+            return { ...item, nextDate: nextNextDate };
+          })
+          .filter((item): item is ScheduledTransaction => item !== null);
+
+        return {
+          ...prev,
+          transactions: [...created, ...prev.transactions],
+          scheduledTransactions: remainingSchedules,
+        };
+      });
+
+      const actionWord = postAmount >= 0 ? 'Recorded income' : 'Recorded payment';
+      pushToast(`${actionWord}: ${target.payee}`, formatCents(Math.abs(postAmount)), () => {
+        setState((prev) => ({
+          ...prev,
+          transactions: snapshotTxs,
+          scheduledTransactions: snapshotScheds,
+        }));
+      });
+    },
+    [state.scheduledTransactions, state.transactions, pushToast],
+  );
+
+  const skipScheduledOccurrence = useCallback(
+    (scheduleId: string) => {
+      const snapshotScheds = state.scheduledTransactions ?? [];
+      setState((prev) => ({
+        ...prev,
+        scheduledTransactions: (prev.scheduledTransactions ?? [])
+          .map((item) => {
+            if (item.id !== scheduleId) return item;
+            const nextDate = advanceScheduleDate(item.nextDate, item.frequency);
+            if (!nextDate) return null;
+            return { ...item, nextDate };
+          })
+          .filter((item): item is ScheduledTransaction => item !== null),
+      }));
+      pushToast('Skipped this occurrence', undefined, () => {
+        setState((prev) => ({ ...prev, scheduledTransactions: snapshotScheds }));
+      });
+    },
+    [state.scheduledTransactions, pushToast],
+  );
+
+  // Paycheck Planning
+  const getPaycheckPlanMonth = useCallback(
+    (monthKey: string): PaycheckPlanMonth => {
+      const saved = state.paycheckPlans?.[monthKey];
+      if (saved) return saved;
+      return seedPaycheckPlanMonth(state, monthKey, accountBalances);
+    },
+    [state, accountBalances],
+  );
+
+  const updatePaycheckPlanMonth = useCallback(
+    (monthKey: string, updater: (prev: PaycheckPlanMonth) => PaycheckPlanMonth) => {
+      setState((prev) => {
+        const existing = prev.paycheckPlans?.[monthKey]
+          ?? seedPaycheckPlanMonth(prev, monthKey, computeAccountBalances(prev));
+        const nextMonth = updater(existing);
+        return {
+          ...prev,
+          paycheckPlans: {
+            ...(prev.paycheckPlans ?? {}),
+            [monthKey]: nextMonth,
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const resetPaycheckPlanMonth = useCallback(
+    (monthKey: string) => {
+      setState((prev) => {
+        const seeded = seedPaycheckPlanMonth(prev, monthKey, computeAccountBalances(prev));
+        return {
+          ...prev,
+          paycheckPlans: {
+            ...(prev.paycheckPlans ?? {}),
+            [monthKey]: seeded,
+          },
+        };
+      });
+      pushToast('Paycheck plan synced', `Reloaded schedule & budget items for ${monthKey}`);
+    },
+    [pushToast],
   );
 
   // Data Controls
+  const applyGuidedSetup = useCallback(
+    (nextState: BudgetState) => {
+      setState(nextState);
+      setSelectedMonth(getCurrentMonthKey());
+      setSelectedCategoryId(null);
+      setActiveView('budget');
+      pushToast('Your household budget is ready', 'Plan your real cash with Payday Ritual');
+    },
+    [pushToast],
+  );
+
   const resetToSampleData = useCallback(() => {
     const seeded = createSeedBudgetState();
     setState(seeded);
@@ -1099,29 +1733,27 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     pushToast('Started Fresh Budget', 'Cleared all sample accounts and transactions');
   }, [pushToast]);
 
-  const exportBudgetJson = useCallback(() => {
-    return JSON.stringify(
-      {
-        ...state,
-        exportedAt: new Date().toISOString(),
-        schemaVersion: CURRENT_SCHEMA_VERSION,
-      },
-      null,
-      2
-    );
-  }, [state]);
+  const exportBudgetJson = useCallback(() => JSON.stringify(
+    {
+      ...state,
+      exportedAt: new Date().toISOString(),
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+    },
+    null,
+    2,
+  ), [state]);
 
   const importBudgetJson = useCallback(
     (raw: string): { ok: boolean; error?: string } => {
       try {
         const parsed = JSON.parse(raw) as BudgetState;
         if (
-          !parsed ||
-          !Array.isArray(parsed.accounts) ||
-          !Array.isArray(parsed.categoryGroups) ||
-          !Array.isArray(parsed.categories) ||
-          !Array.isArray(parsed.transactions) ||
-          typeof parsed.assignments !== 'object'
+          !parsed
+          || !Array.isArray(parsed.accounts)
+          || !Array.isArray(parsed.categoryGroups)
+          || !Array.isArray(parsed.categories)
+          || !Array.isArray(parsed.transactions)
+          || typeof parsed.assignments !== 'object'
         ) {
           return { ok: false, error: 'Invalid Santana Budget JSON backup structure.' };
         }
@@ -1133,6 +1765,10 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           categories: parsed.categories,
           assignments: parsed.assignments,
           transactions: parsed.transactions,
+          ...(Array.isArray(parsed.scheduledTransactions)
+            ? { scheduledTransactions: parsed.scheduledTransactions }
+            : {}),
+          ...(parsed.paycheckPlans ? { paycheckPlans: parsed.paycheckPlans } : {}),
         });
         setSelectedCategoryId(null);
         pushToast('Imported Budget Backup', `${parsed.transactions.length} transactions restored`);
@@ -1141,11 +1777,13 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return { ok: false, error: 'Could not parse JSON file. Please check the file format.' };
       }
     },
-    [pushToast]
+    [pushToast],
   );
 
-  const value: BudgetContextValue = {
+  const value = useMemo<BudgetContextValue>(() => ({
     state,
+    realCash,
+    setRealCash,
     allMonths,
     currentMonthData,
     accountBalances,
@@ -1173,9 +1811,20 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setIsAddAccountOpen,
     isSettingsOpen,
     setIsSettingsOpen,
+    isGuidedSetupOpen,
+    setIsGuidedSetupOpen,
+    isQuickAddOpen,
+    setIsQuickAddOpen,
+    isCsvImportOpen,
+    setIsCsvImportOpen,
+    csvImportAccountId,
+    openCsvImport,
     reconcileAccountId,
     setReconcileAccountId,
+    editingAccountId,
+    setEditingAccountId,
     setAssigned,
+    applyPaydayPlan,
     setIncomeReceived,
     moveMoney,
     autoAssignUnderfunded,
@@ -1194,18 +1843,106 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     reorderCategory,
     moveCategoryTo,
     addAccount,
+    updateAccount,
+    deleteAccount,
+    updateAccountSettings,
     toggleAccountInBudget,
     saveTransaction,
+    importTransactionsBatch,
     deleteTransaction,
     toggleCleared,
     reconcileAccount,
+    saveScheduledTransaction,
+    deleteScheduledTransaction,
+    toggleScheduledPaused,
+    confirmScheduledOccurrence,
+    skipScheduledOccurrence,
+    getPaycheckPlanMonth,
+    updatePaycheckPlanMonth,
+    resetPaycheckPlanMonth,
+    applyGuidedSetup,
     resetToSampleData,
     startFreshBlank,
     importBudgetJson,
     exportBudgetJson,
     toasts,
     dismissToast,
-  };
+  }), [
+    state,
+    realCash,
+    setRealCash,
+    allMonths,
+    currentMonthData,
+    accountBalances,
+    activeView,
+    activeAccountId,
+    openAccountView,
+    selectedMonth,
+    selectedCategoryId,
+    budgetFilter,
+    theme,
+    setTheme,
+    resolvedTheme,
+    isAddTxOpen,
+    editingTx,
+    defaultTxAccountId,
+    openAddTransaction,
+    openEditTransaction,
+    closeTxModal,
+    isAddAccountOpen,
+    isSettingsOpen,
+    isGuidedSetupOpen,
+    isQuickAddOpen,
+    isCsvImportOpen,
+    csvImportAccountId,
+    openCsvImport,
+    reconcileAccountId,
+    editingAccountId,
+    setAssigned,
+    applyPaydayPlan,
+    setIncomeReceived,
+    moveMoney,
+    autoAssignUnderfunded,
+    autoAssignLastMonthAssigned,
+    autoAssignLastMonthSpent,
+    resetAssigned,
+    addCategoryGroup,
+    renameCategoryGroup,
+    toggleGroupCollapse,
+    deleteCategoryGroup,
+    reorderCategoryGroup,
+    moveCategoryGroupTo,
+    addCategory,
+    updateCategory,
+    deleteCategory,
+    reorderCategory,
+    moveCategoryTo,
+    addAccount,
+    updateAccount,
+    deleteAccount,
+    updateAccountSettings,
+    toggleAccountInBudget,
+    saveTransaction,
+    importTransactionsBatch,
+    deleteTransaction,
+    toggleCleared,
+    reconcileAccount,
+    saveScheduledTransaction,
+    deleteScheduledTransaction,
+    toggleScheduledPaused,
+    confirmScheduledOccurrence,
+    skipScheduledOccurrence,
+    getPaycheckPlanMonth,
+    updatePaycheckPlanMonth,
+    resetPaycheckPlanMonth,
+    applyGuidedSetup,
+    resetToSampleData,
+    startFreshBlank,
+    importBudgetJson,
+    exportBudgetJson,
+    toasts,
+    dismissToast,
+  ]);
 
   return <BudgetContext.Provider value={value}>{children}</BudgetContext.Provider>;
 };

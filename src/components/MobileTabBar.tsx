@@ -1,5 +1,7 @@
 import React from 'react';
-import { BarChart3, Landmark, Layers, Plus } from 'lucide-react';
+import {
+  BarChart3, CalendarClock, Landmark, Layers, Plus,
+} from 'lucide-react';
 import { useBudget } from '../store/BudgetContext';
 
 export const MobileTabBar: React.FC = () => {
@@ -18,7 +20,7 @@ export const MobileTabBar: React.FC = () => {
       setIsAddAccountOpen(true);
     } else {
       openAddTransaction(
-        activeView === 'account' && activeAccountId !== 'all' ? activeAccountId : undefined
+        activeView === 'account' && activeAccountId !== 'all' ? activeAccountId : undefined,
       );
     }
   };
@@ -26,10 +28,11 @@ export const MobileTabBar: React.FC = () => {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--sidebar)] apple-vibrancy border-t border-[var(--border-subtle)] pb-[env(safe-area-inset-bottom)]"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--sidebar)] apple-vibrancy border-t border-[var(--border-subtle)] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
-      <div className="grid grid-cols-4 items-center h-[60px] px-2 max-w-md mx-auto">
+      <div className="grid grid-cols-5 items-center h-[60px] px-1.5 max-w-md mx-auto">
         <button
+          type="button"
           onClick={() => setActiveView('budget')}
           className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl apple-transition ${
             activeView === 'budget'
@@ -38,13 +41,32 @@ export const MobileTabBar: React.FC = () => {
           }`}
         >
           <Layers
-            className="w-[20px] h-[20px] stroke-[1.8]"
-            style={{ color: activeView === 'budget' ? '#7B9CFF' : undefined }}
+            className={`w-[20px] h-[20px] stroke-[1.8] ${
+              activeView === 'budget' ? 'text-[var(--accent)]' : ''
+            }`}
           />
           <span className="text-[11px] leading-none">Budget</span>
         </button>
 
         <button
+          type="button"
+          onClick={() => setActiveView('cash')}
+          className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl apple-transition ${
+            activeView === 'cash'
+              ? 'text-[var(--text-primary)] font-semibold'
+              : 'text-[var(--text-tertiary)] font-medium'
+          }`}
+        >
+          <CalendarClock
+            className={`w-[20px] h-[20px] stroke-[1.8] ${
+              activeView === 'cash' ? 'text-[var(--accent)]' : ''
+            }`}
+          />
+          <span className="text-[11px] leading-none">Paycheck</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => openAccountView(activeAccountId || 'all')}
           className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl apple-transition ${
             activeView === 'account'
@@ -53,13 +75,15 @@ export const MobileTabBar: React.FC = () => {
           }`}
         >
           <Landmark
-            className="w-[20px] h-[20px] stroke-[1.8]"
-            style={{ color: activeView === 'account' ? '#4CD98B' : undefined }}
+            className={`w-[20px] h-[20px] stroke-[1.8] ${
+              activeView === 'account' ? 'text-[var(--accent)]' : ''
+            }`}
           />
           <span className="text-[11px] leading-none">Accounts</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveView('reports')}
           className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl apple-transition ${
             activeView === 'reports'
@@ -68,13 +92,15 @@ export const MobileTabBar: React.FC = () => {
           }`}
         >
           <BarChart3
-            className="w-[20px] h-[20px] stroke-[1.8]"
-            style={{ color: activeView === 'reports' ? '#F06292' : undefined }}
+            className={`w-[20px] h-[20px] stroke-[1.8] ${
+              activeView === 'reports' ? 'text-[var(--accent)]' : ''
+            }`}
           />
           <span className="text-[11px] leading-none">Reports</span>
         </button>
 
         <button
+          type="button"
           onClick={handleAdd}
           className="flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[var(--accent)] font-semibold active:scale-95 apple-transition"
           aria-label="New transaction"

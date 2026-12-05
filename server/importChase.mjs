@@ -397,7 +397,7 @@ function categorizeTransaction(payee, amountCents) {
   return 'cat_misc';
 }
 
-function main() {
+async function main() {
   const rawRecords = [];
   let seq = 1;
 
@@ -525,10 +525,10 @@ function main() {
     transactions,
   };
 
-  saveBudgetState(state);
+  await saveBudgetState(state);
 
-  const stats = getDbStats();
-  console.log('SQLite import complete:', stats);
+  const stats = await getDbStats();
+  console.log('Supabase import complete:', stats);
 
   // Print sanitized account balances & sample payees for verification
   const balByAcc = {};
@@ -548,4 +548,7 @@ function main() {
   }
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

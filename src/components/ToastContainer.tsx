@@ -24,6 +24,7 @@ export const ToastContainer: React.FC = () => {
           <div className="flex items-center gap-1.5 shrink-0">
             {toast.undo && (
               <button
+                type="button"
                 onClick={() => {
                   toast.undo?.();
                   dismissToast(toast.id);
@@ -35,6 +36,7 @@ export const ToastContainer: React.FC = () => {
               </button>
             )}
             <button
+              type="button"
               onClick={() => dismissToast(toast.id)}
               className="p-1.5 rounded-full text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition"
               aria-label="Dismiss notification"

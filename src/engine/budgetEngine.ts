@@ -3,10 +3,14 @@ import type {
   AccountBalances,
   BudgetState,
   Category,
+  CategoryGroup,
   CategoryMonthComputed,
+  CategoryTier,
   MonthComputed,
 } from '../types/budget';
-import { addMonths, getCurrentMonthKey, getMonthFromDate, monthDiff } from '../utils/format';
+import {
+  addMonths, getCurrentMonthKey, getMonthFromDate, monthDiff,
+} from '../utils/format';
 
 export function isBudgetAccount(account: Account | undefined): boolean {
   if (!account) return false;
@@ -88,7 +92,7 @@ export function computeAllMonths(state: BudgetState, upToMonth: string): Record<
 
   const ccPaymentCatByAccount = new Map<string, Category>();
   const incomeGroupIds = new Set(
-    state.categoryGroups.filter((g) => g.isIncomeGroup).map((g) => g.id)
+    state.categoryGroups.filter((g) => g.isIncomeGroup).map((g) => g.id),
   );
   const incomeCatIds = new Set<string>();
   for (const cat of state.categories) {
@@ -161,10 +165,9 @@ export function computeAllMonths(state: BudgetState, upToMonth: string): Record<
       }
 
       // Handle Split Transactions or Standard Transactions
-      const lines =
-        tx.splits && tx.splits.length > 0
-          ? tx.splits.map((s) => ({ categoryId: s.categoryId, amount: s.amount }))
-          : [{ categoryId: tx.categoryId, amount: tx.amount }];
+      const lines = tx.splits && tx.splits.length > 0
+        ? tx.splits.map((s) => ({ categoryId: s.categoryId, amount: s.amount }))
+        : [{ categoryId: tx.categoryId, amount: tx.amount }];
 
       for (const line of lines) {
         if (line.categoryId === null) {
@@ -172,20 +175,17 @@ export function computeAllMonths(state: BudgetState, upToMonth: string): Record<
           if (isCashAccount(acc)) {
             inflowsToRta += line.amount;
           }
-        } else {
-          if (isCashAccount(acc)) {
-            cashActivityByCat[line.categoryId] = (cashActivityByCat[line.categoryId] ?? 0) + line.amount;
-            if (incomeCatIds.has(line.categoryId)) {
-              inflowsToRta += line.amount;
-            }
-          } else if (acc.type === 'credit') {
-            creditActivityByCat[line.categoryId] = (creditActivityByCat[line.categoryId] ?? 0) + line.amount;
-            if (!creditByCatAndCard[line.categoryId]) {
-              creditByCatAndCard[line.categoryId] = {};
-            }
-            creditByCatAndCard[line.categoryId][acc.id] =
-              (creditByCatAndCard[line.categoryId][acc.id] ?? 0) + line.amount;
+        } else if (isCashAccount(acc)) {
+          cashActivityByCat[line.categoryId] = (cashActivityByCat[line.categoryId] ?? 0) + line.amount;
+          if (incomeCatIds.has(line.categoryId)) {
+            inflowsToRta += line.amount;
           }
+        } else if (acc.type === 'credit') {
+          creditActivityByCat[line.categoryId] = (creditActivityByCat[line.categoryId] ?? 0) + line.amount;
+          if (!creditByCatAndCard[line.categoryId]) {
+            creditByCatAndCard[line.categoryId] = {};
+          }
+          creditByCatAndCard[line.categoryId][acc.id] = (creditByCatAndCard[line.categoryId][acc.id] ?? 0) + line.amount;
         }
       }
     }
@@ -277,18 +277,18 @@ export function computeAllMonths(state: BudgetState, upToMonth: string): Record<
           const spendingCards = Object.entries(cardMap).filter(([, amt]) => amt < 0);
           spendingCards.forEach(([cardId, amt], idx) => {
             const absAmt = Math.abs(amt);
-            const share =
-              idx === spendingCards.length - 1
-                ? remainingFunded
-                : Math.round((absAmt / totalCardOutflows) * totalFunded);
+            const share = idx === spendingCards.length - 1
+              ? remainingFunded
+              : Math.round((absAmt / totalCardOutflows) * totalFunded);
             remainingFunded -= share;
             fundedSpendingByCard[cardId] = (fundedSpendingByCard[cardId] ?? 0) + share;
           });
         }
       }
 
-      const overspendingType: 'none' | 'cash' | 'credit' =
-        cashOverspending < 0 ? 'cash' : creditOverspending < 0 ? 'credit' : 'none';
+      let overspendingType: 'none' | 'cash' | 'credit' = 'none';
+      if (cashOverspending < 0) overspendingType = 'cash';
+      else if (creditOverspending < 0) overspendingType = 'credit';
 
       if (cashOverspending < 0) totalOverspentCash += Math.abs(cashOverspending);
       if (creditOverspending < 0) totalOverspentCredit += Math.abs(creditOverspending);
@@ -374,6 +374,8 @@ export function computeAllMonths(state: BudgetState, upToMonth: string): Record<
       totalAssigned,
       prevCashOverspending,
       readyToAssign: runningRta,
+      assignedInFuture: 0,
+      futureOverassigned: 0,
       totalActivity,
       totalAvailable,
       totalUnderfunded,
@@ -385,6 +387,19 @@ export function computeAllMonths(state: BudgetState, upToMonth: string): Record<
     prevCashOverspending = currentMonthCashOverspending;
   }
 
+  let futureAssignedSum = 0;
+  let minFutureRta = Number.POSITIVE_INFINITY;
+  for (let i = months.length - 1; i >= 0; i--) {
+    const m = months[i];
+    const entry = results[m];
+    entry.assignedInFuture = futureAssignedSum;
+    entry.futureOverassigned = entry.readyToAssign >= 0 && minFutureRta < 0
+      ? Math.min(futureAssignedSum, Math.abs(minFutureRta))
+      : 0;
+    futureAssignedSum += entry.totalAssigned;
+    minFutureRta = Math.min(minFutureRta, entry.readyToAssign);
+  }
+
   return results;
 }
 
@@ -394,13 +409,13 @@ function computeCategoryTarget(
   carryover: number,
   assigned: number,
   available: number,
-  overspendingType: 'none' | 'cash' | 'credit'
+  overspendingType: 'none' | 'cash' | 'credit',
 ): {
-  underfunded: number;
-  progress: number;
-  status: 'none' | 'funded' | 'underfunded' | 'overspent';
-  monthlyNeeded: number;
-} {
+    underfunded: number;
+    progress: number;
+    status: 'none' | 'funded' | 'underfunded' | 'overspent';
+    monthlyNeeded: number;
+  } {
   if (!cat.target || cat.target.amount <= 0) {
     return {
       underfunded: 0,
@@ -410,7 +425,7 @@ function computeCategoryTarget(
     };
   }
 
-  const target = cat.target;
+  const { target } = cat;
   let monthlyNeeded = target.amount;
   let underfunded = 0;
   let progress = 0;
@@ -439,7 +454,9 @@ function computeCategoryTarget(
     status = 'underfunded';
   }
 
-  return { underfunded, progress, status, monthlyNeeded };
+  return {
+    underfunded, progress, status, monthlyNeeded,
+  };
 }
 
 /**
@@ -455,11 +472,11 @@ export interface MonthlyNetWorthPoint {
 export function computeNetWorthHistory(
   state: BudgetState,
   months: string[],
-  selectedAccountIds?: Set<string>
+  selectedAccountIds?: Set<string>,
 ): MonthlyNetWorthPoint[] {
   const accountMap = new Map(state.accounts.map((a) => [a.id, a]));
   const filteredAccounts = state.accounts.filter(
-    (a) => !selectedAccountIds || selectedAccountIds.size === 0 || selectedAccountIds.has(a.id)
+    (a) => !selectedAccountIds || selectedAccountIds.size === 0 || selectedAccountIds.has(a.id),
   );
   const includedIds = new Set(filteredAccounts.map((a) => a.id));
 
@@ -489,10 +506,8 @@ export function computeNetWorthHistory(
       if (acc.type === 'credit') {
         if (bal < 0) debts += Math.abs(bal);
         else assets += bal;
-      } else {
-        if (bal >= 0) assets += bal;
-        else debts += Math.abs(bal);
-      }
+      } else if (bal >= 0) assets += bal;
+      else debts += Math.abs(bal);
     }
 
     points.push({
@@ -531,7 +546,7 @@ const REPORT_COLORS = [
 export function computeSpendingBreakdown(
   state: BudgetState,
   months: Set<string>,
-  selectedAccountIds?: Set<string>
+  selectedAccountIds?: Set<string>,
 ): { total: number; items: SpendingCategorySummary[] } {
   const catMap = new Map(state.categories.map((c) => [c.id, c]));
   const groupMap = new Map(state.categoryGroups.map((g) => [g.id, g]));
@@ -544,10 +559,9 @@ export function computeSpendingBreakdown(
       continue;
     }
 
-    const lines =
-      tx.splits && tx.splits.length > 0
-        ? tx.splits.map((s) => ({ categoryId: s.categoryId, amount: s.amount }))
-        : [{ categoryId: tx.categoryId, amount: tx.amount }];
+    const lines = tx.splits && tx.splits.length > 0
+      ? tx.splits.map((s) => ({ categoryId: s.categoryId, amount: s.amount }))
+      : [{ categoryId: tx.categoryId, amount: tx.amount }];
 
     for (const line of lines) {
       if (!line.categoryId) continue;
@@ -588,12 +602,86 @@ export interface MonthlyIncomeExpensePoint {
   net: number;
 }
 
+export interface CreditCardHealth {
+  totalOwed: number;
+  coveredByCash: number;
+  uncoveredDebt: number;
+  status: 'paid_in_full' | 'cash_backed' | 'carrying_debt';
+}
+
+export function computeCreditCardHealth(
+  cardBalanceCents: number,
+  paymentEnvelopeAvailableCents: number,
+): CreditCardHealth {
+  const totalOwed = Math.max(0, -cardBalanceCents);
+  const coveredByCash = Math.min(totalOwed, Math.max(0, paymentEnvelopeAvailableCents));
+  const uncoveredDebt = Math.max(0, totalOwed - coveredByCash);
+
+  let status: CreditCardHealth['status'] = 'carrying_debt';
+  if (totalOwed === 0) status = 'paid_in_full';
+  else if (uncoveredDebt === 0) status = 'cash_backed';
+
+  return {
+    totalOwed,
+    coveredByCash,
+    uncoveredDebt,
+    status,
+  };
+}
+
+export function estimateDebtPayoffMonths(
+  balanceCents: number,
+  monthlyPaymentCents: number,
+  apr = 0,
+): number | null {
+  if (balanceCents <= 0) return 0;
+  if (monthlyPaymentCents <= 0) return null;
+
+  let remaining = Math.round(balanceCents);
+  const monthlyRate = Math.max(0, apr) / 100 / 12;
+  let months = 0;
+
+  while (remaining > 0 && months < 600) {
+    const interest = monthlyRate > 0 ? Math.round(remaining * monthlyRate) : 0;
+    if (interest >= monthlyPaymentCents) return null;
+    remaining = Math.max(0, remaining + interest - monthlyPaymentCents);
+    months += 1;
+  }
+
+  return remaining === 0 ? months : null;
+}
+
+export function inferCategoryTier(cat: Category, group?: CategoryGroup): CategoryTier {
+  if (cat.tier) return cat.tier;
+  if (cat.target?.type === 'monthly_savings' || cat.target?.type === 'balance_by_date') {
+    return 'goal';
+  }
+  const combined = `${group?.name ?? ''} ${cat.name}`;
+  if (/saving|goal|emergency|debt|fund|trip|upgrade/i.test(combined)) {
+    return 'goal';
+  }
+  if (
+    cat.dueDay !== undefined
+    || /bill|fixed|housing|rent|mortgage|utilit|internet|phone|mobile|insur|subscrip|giving|church|loan|payment/i.test(combined)
+  ) {
+    return 'bill';
+  }
+  return 'flex';
+}
+
 export function computeIncomeVsExpense(
   state: BudgetState,
   months: string[],
-  selectedAccountIds?: Set<string>
+  selectedAccountIds?: Set<string>,
 ): MonthlyIncomeExpensePoint[] {
   const accountMap = new Map(state.accounts.map((a) => [a.id, a]));
+  const incomeGroupIds = new Set(
+    state.categoryGroups.filter((g) => g.isIncomeGroup).map((g) => g.id),
+  );
+  const incomeCatIds = new Set(
+    state.categories.filter((c) => incomeGroupIds.has(c.groupId)).map((c) => c.id),
+  );
+
   const map: Record<string, { income: number; expense: number }> = {};
   for (const m of months) map[m] = { income: 0, expense: 0 };
 
@@ -607,13 +695,13 @@ export function computeIncomeVsExpense(
     const acc = accountMap.get(tx.accountId);
     if (!acc) continue;
 
-    const lines =
-      tx.splits && tx.splits.length > 0
-        ? tx.splits.map((s) => ({ categoryId: s.categoryId, amount: s.amount }))
-        : [{ categoryId: tx.categoryId, amount: tx.amount }];
+    const lines = tx.splits && tx.splits.length > 0
+      ? tx.splits.map((s) => ({ categoryId: s.categoryId, amount: s.amount }))
+      : [{ categoryId: tx.categoryId, amount: tx.amount }];
 
     for (const line of lines) {
-      if (line.categoryId === null && isCashAccount(acc)) {
+      const isIncomeLine = line.categoryId === null || incomeCatIds.has(line.categoryId);
+      if (isIncomeLine && isCashAccount(acc)) {
         if (line.amount > 0) map[m].income += line.amount;
         else map[m].expense += Math.abs(line.amount);
       } else if (line.categoryId !== null) {
@@ -629,4 +717,162 @@ export function computeIncomeVsExpense(
     expense: map[m].expense,
     net: map[m].income - map[m].expense,
   }));
+}
+
+export interface FinancialVitals {
+  totalLiquidCash: number;
+  avgMonthlyIncome: number;
+  avgMonthlyTotalSpend: number;
+  avgMonthlyEssentialSpend: number;
+  monthlyNet: number;
+  runwayDays: number;
+  totalSpendRunwayDays: number;
+  totalCardOwed: number;
+  totalCardCovered: number;
+  totalCardFloat: number;
+  cardCount: number;
+}
+
+export interface WhatIfScenario {
+  monthlyIncomeDeltaCents: number;
+  monthlyExpenseDeltaCents: number;
+  oneTimeCashDeltaCents: number;
+}
+
+export interface WhatIfResult {
+  projectedLiquidCash: number;
+  projectedMonthlyNet: number;
+  annualImpactCents: number;
+  projectedRunwayDays: number;
+  runwayDeltaDays: number;
+}
+
+export function computeFinancialVitals(
+  state: BudgetState,
+  currentMonthData: MonthComputed,
+  currentMonthKey: string,
+): FinancialVitals {
+  const balances = computeAccountBalances(state);
+  const nonCreditActive = state.accounts.filter((a) => !a.closed && a.type !== 'credit');
+  const budgetCashAccounts = nonCreditActive.filter((a) => a.includeInBudget !== false);
+  const cashPoolAccounts = budgetCashAccounts.length > 0 ? budgetCashAccounts : nonCreditActive;
+
+  const totalLiquidCash = Math.max(
+    0,
+    cashPoolAccounts.reduce((sum, acc) => sum + (balances[acc.id]?.workingBalance ?? 0), 0),
+  );
+
+  const recentMonths = [
+    addMonths(currentMonthKey, -2),
+    addMonths(currentMonthKey, -1),
+    currentMonthKey,
+  ];
+  const incExpPoints = computeIncomeVsExpense(state, recentMonths);
+  const activeIncExp = incExpPoints.filter((p) => p.income > 0 || p.expense > 0);
+  const divisor = activeIncExp.length > 0 ? activeIncExp.length : 1;
+
+  const avgMonthlyIncome = Math.round(
+    activeIncExp.reduce((s, p) => s + p.income, 0) / divisor,
+  );
+  const avgMonthlyTotalSpend = Math.round(
+    activeIncExp.reduce((s, p) => s + p.expense, 0) / divisor,
+  );
+
+  // Essential monthly spend = bills + groceries/fuel/health/medical across active recent months
+  const activeMonthSet = new Set(activeIncExp.map((p) => p.month));
+  const groupMap = new Map(state.categoryGroups.map((g) => [g.id, g]));
+  const catMap = new Map(state.categories.map((c) => [c.id, c]));
+  let essentialTotalCents = 0;
+
+  for (const tx of state.transactions) {
+    if (tx.transferAccountId) continue;
+    const m = getMonthFromDate(tx.date);
+    if (!activeMonthSet.has(m)) continue;
+
+    const lines = tx.splits && tx.splits.length > 0
+      ? tx.splits.map((s) => ({ categoryId: s.categoryId, amount: s.amount }))
+      : [{ categoryId: tx.categoryId, amount: tx.amount }];
+
+    for (const line of lines) {
+      if (!line.categoryId || line.amount >= 0) continue;
+      const cat = catMap.get(line.categoryId);
+      if (!cat || cat.isCreditCardPayment) continue;
+      const grp = groupMap.get(cat.groupId);
+      const tier = inferCategoryTier(cat, grp);
+      const isEssentialFlex = /grocer|food|fuel|gas|transit|health|medical|child|daycare|pharma/i.test(
+        `${grp?.name ?? ''} ${cat.name}`,
+      );
+      if (tier === 'bill' || isEssentialFlex) {
+        essentialTotalCents += Math.abs(line.amount);
+      }
+    }
+  }
+
+  const avgEssentialComputed = Math.round(essentialTotalCents / divisor);
+  const avgMonthlyEssentialSpend = avgEssentialComputed > 0
+    ? avgEssentialComputed
+    : avgMonthlyTotalSpend;
+
+  const runwayDays = avgMonthlyEssentialSpend > 0
+    ? Math.round((totalLiquidCash / avgMonthlyEssentialSpend) * 30)
+    : 0;
+  const totalSpendRunwayDays = avgMonthlyTotalSpend > 0
+    ? Math.round((totalLiquidCash / avgMonthlyTotalSpend) * 30)
+    : 0;
+
+  const activeCards = state.accounts.filter((a) => !a.closed && a.type === 'credit');
+  let totalCardOwed = 0;
+  let totalCardCovered = 0;
+  let totalCardFloat = 0;
+
+  for (const card of activeCards) {
+    const cardBal = balances[card.id]?.workingBalance ?? 0;
+    const envelopeAvail = card.linkedPaymentCategoryId
+      ? (currentMonthData.categories[card.linkedPaymentCategoryId]?.available ?? 0)
+      : 0;
+    const health = computeCreditCardHealth(cardBal, envelopeAvail);
+    totalCardOwed += health.totalOwed;
+    totalCardCovered += health.coveredByCash;
+    totalCardFloat += health.uncoveredDebt;
+  }
+
+  return {
+    totalLiquidCash,
+    avgMonthlyIncome,
+    avgMonthlyTotalSpend,
+    avgMonthlyEssentialSpend,
+    monthlyNet: avgMonthlyIncome - avgMonthlyTotalSpend,
+    runwayDays,
+    totalSpendRunwayDays,
+    totalCardOwed,
+    totalCardCovered,
+    totalCardFloat,
+    cardCount: activeCards.length,
+  };
+}
+
+export function simulateWhatIf(
+  vitals: FinancialVitals,
+  scenario: WhatIfScenario,
+): WhatIfResult {
+  const projectedLiquidCash = Math.max(0, vitals.totalLiquidCash + scenario.oneTimeCashDeltaCents);
+  const projectedMonthlyNet = vitals.monthlyNet
+    + scenario.monthlyIncomeDeltaCents
+    - scenario.monthlyExpenseDeltaCents;
+  const annualImpactCents = (
+    scenario.monthlyIncomeDeltaCents - scenario.monthlyExpenseDeltaCents
+  ) * 12 + scenario.oneTimeCashDeltaCents;
+
+  const rawEssential = vitals.avgMonthlyEssentialSpend + scenario.monthlyExpenseDeltaCents;
+  const projectedRunwayDays = rawEssential > 0
+    ? Math.round((projectedLiquidCash / rawEssential) * 30)
+    : 0;
+
+  return {
+    projectedLiquidCash,
+    projectedMonthlyNet,
+    annualImpactCents,
+    projectedRunwayDays,
+    runwayDeltaDays: projectedRunwayDays - vitals.runwayDays,
+  };
 }

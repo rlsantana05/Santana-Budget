@@ -29,6 +29,72 @@ export function formatCentsPlain(cents: number): string {
 }
 
 /**
+ * Pure recursive-descent arithmetic evaluator supporting +, -, *, /, and parentheses.
+ * Avoids Function/eval so strict CSP and @typescript-eslint/no-implied-eval stay clean.
+ */
+function parseArithmeticExpression(expr: string): number | null {
+  let pos = 0;
+
+  const parseExpr = (): number => {
+    let left = parseTerm();
+    while (pos < expr.length && (expr[pos] === '+' || expr[pos] === '-')) {
+      const op = expr[pos];
+      pos += 1;
+      const right = parseTerm();
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  };
+
+  function parseTerm(): number {
+    let left = parseFactor();
+    while (pos < expr.length && (expr[pos] === '*' || expr[pos] === '/')) {
+      const op = expr[pos];
+      pos += 1;
+      const right = parseFactor();
+      if (op === '/' && right === 0) return Number.NaN;
+      left = op === '*' ? left * right : left / right;
+    }
+    return left;
+  }
+
+  function parseFactor(): number {
+    if (expr[pos] === '+') {
+      pos += 1;
+      return parseFactor();
+    }
+    if (expr[pos] === '-') {
+      pos += 1;
+      return -parseFactor();
+    }
+    if (expr[pos] === '(') {
+      pos += 1;
+      const val = parseExpr();
+      if (expr[pos] !== ')') return Number.NaN;
+      pos += 1;
+      return val;
+    }
+    const start = pos;
+    let hasDot = false;
+    while (pos < expr.length && ((expr[pos] >= '0' && expr[pos] <= '9') || expr[pos] === '.')) {
+      if (expr[pos] === '.') {
+        if (hasDot) return Number.NaN;
+        hasDot = true;
+      }
+      pos += 1;
+    }
+    if (pos === start) return Number.NaN;
+    return Number.parseFloat(expr.slice(start, pos));
+  }
+
+  const result = parseExpr();
+  if (pos !== expr.length || !Number.isFinite(result)) {
+    return null;
+  }
+  return result;
+}
+
+/**
  * Evaluates a user-typed numeric or arithmetic expression for currency inputs.
  * Supports:
  * - Direct numbers: "450", "125.50", "-50"
@@ -50,17 +116,9 @@ export function evaluateCurrencyExpression(rawInput: string, currentCents?: numb
     return null;
   }
 
-  try {
-    // Safe recursive descent / Function evaluation on strictly validated numeric math string
-    const fn = new Function(`"use strict"; return (${cleaned});`);
-    const result = fn();
-    if (typeof result !== 'number' || !Number.isFinite(result)) {
-      return null;
-    }
-    return Math.round(result * 100);
-  } catch {
-    return null;
-  }
+  const result = parseArithmeticExpression(cleaned);
+  if (result === null) return null;
+  return Math.round(result * 100);
 }
 
 export function parseMonthKey(month: string): { year: number; monthIndex: number } {
@@ -103,6 +161,30 @@ export function formatShortDate(dateStr: string): string {
     day: 'numeric',
     year: 'numeric',
   });
+}
+
+export function formatCompactDate(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+export function toDisplayTitleCase(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return trimmed
+    .split(/\s+/)
+    .map((word) => {
+      if (word.length > 1 && word === word.toUpperCase() && /^[A-Z0-9&]+$/.test(word)) {
+        return word;
+      }
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(' ');
 }
 
 export function getCurrentMonthKey(): string {

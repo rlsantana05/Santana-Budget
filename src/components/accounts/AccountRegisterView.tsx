@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Lock, Plus, Search, ShieldCheck } from 'lucide-react';
+import {
+  CalendarClock, Check, FileSpreadsheet, Lock, Pencil, Plus, Search, ShieldCheck,
+} from 'lucide-react';
 import { useBudget } from '../../store/BudgetContext';
 import type { ClearedStatus, Transaction } from '../../types/budget';
-import { formatCents, formatShortDate } from '../../utils/format';
+import { addDaysISO, expandOccurrences } from '../../engine/cashFlowEngine';
+import { formatCents, formatShortDate, getTodayISO } from '../../utils/format';
 import { getTransactionVisual } from '../../utils/categoryVisuals';
 
 type StatusFilter = 'all' | ClearedStatus;
@@ -18,6 +21,10 @@ export const AccountRegisterView: React.FC = () => {
     toggleAccountInBudget,
     setReconcileAccountId,
     setIsAddAccountOpen,
+    setEditingAccountId,
+    openCsvImport,
+    confirmScheduledOccurrence,
+    setActiveView,
   } = useBudget();
 
   const [search, setSearch] = useState('');
@@ -69,12 +76,12 @@ export const AccountRegisterView: React.FC = () => {
           .join(' ');
         const amtStr = formatCents(Math.abs(tx.amount)).toLowerCase();
         return (
-          tx.payee.toLowerCase().includes(q) ||
-          tx.memo.toLowerCase().includes(q) ||
-          accName.includes(q) ||
-          catName.includes(q) ||
-          splitCats.includes(q) ||
-          amtStr.includes(q)
+          tx.payee.toLowerCase().includes(q)
+          || tx.memo.toLowerCase().includes(q)
+          || accName.includes(q)
+          || catName.includes(q)
+          || splitCats.includes(q)
+          || amtStr.includes(q)
         );
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
@@ -83,9 +90,27 @@ export const AccountRegisterView: React.FC = () => {
   const getCategoryLabel = (tx: Transaction): string => {
     if (tx.transferAccountId) return 'Transfer';
     if (tx.splits && tx.splits.length > 0) return `Split (${tx.splits.length})`;
-    if (tx.categoryId === null) return 'Ready to Assign';
+    if (tx.categoryId === null) return 'Cash to Plan';
     return categoryMap.get(tx.categoryId)?.name ?? 'Uncategorized';
   };
+
+  const todayISO = getTodayISO();
+  const upcomingWindowEnd = addDaysISO(todayISO, 14);
+  const accountNameMap = useMemo(
+    () => new Map(state.accounts.map((a) => [a.id, a.name])),
+    [state.accounts],
+  );
+  const upcomingItems = useMemo(() => {
+    const schedules = state.scheduledTransactions ?? [];
+    const dueAndFuture = expandOccurrences(
+      schedules,
+      '1970-01-01',
+      upcomingWindowEnd,
+      isAll ? undefined : activeAccountId,
+      accountNameMap,
+    );
+    return dueAndFuture.slice(0, 4);
+  }, [state.scheduledTransactions, upcomingWindowEnd, isAll, activeAccountId, accountNameMap]);
 
   if (state.accounts.length === 0) {
     return (
@@ -97,9 +122,10 @@ export const AccountRegisterView: React.FC = () => {
           No Accounts Yet
         </h2>
         <p className="text-[14px] text-[var(--text-secondary)] max-w-sm mt-1.5 mb-5">
-          Add your checking, savings, cash, or credit card accounts to start tracking transactions and funding envelopes.
+          Add your checking, savings, cash, or credit card accounts to start tracking transactions and planning your budget.
         </p>
         <button
+          type="button"
           onClick={() => setIsAddAccountOpen(true)}
           className="px-4 py-2 rounded-full text-[13px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] apple-transition"
         >
@@ -110,14 +136,14 @@ export const AccountRegisterView: React.FC = () => {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[var(--canvas)] px-3.5 sm:px-4 lg:px-8 pt-4 sm:pt-6 pb-24 lg:pb-6">
-      <div className="max-w-[960px] mx-auto space-y-5">
+    <div className="flex-1 overflow-y-auto bg-[var(--canvas)] px-3.5 sm:px-4 lg:px-8 pt-4 sm:pt-6 pb-24 lg:pb-10">
+      <div className="max-w-[1160px] mx-auto space-y-5">
         {/* Refined Apple Balance Summary Card */}
         <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-5 rounded-[22px] apple-card">
           <div className="flex flex-wrap items-center gap-6 sm:gap-8">
             <div>
               <div className="text-[13px] font-medium text-[var(--text-secondary)]">
-                Working balance
+                Current Balance
               </div>
               <div
                 className={`font-mono-num text-[28px] font-bold mt-0.5 leading-tight tracking-[-0.03em] ${
@@ -133,7 +159,7 @@ export const AccountRegisterView: React.FC = () => {
             <div className="flex items-center gap-6">
               <div>
                 <div className="text-[13px] font-medium text-[var(--text-tertiary)]">
-                  Cleared
+                  Posted
                 </div>
                 <div className="font-mono-num text-[16px] font-semibold text-[var(--text-primary)] mt-0.5">
                   {formatCents(summaryBalances.cleared)}
@@ -156,35 +182,56 @@ export const AccountRegisterView: React.FC = () => {
             </div>
           </div>
 
-          {activeAccount && (
-            <div className="flex items-center gap-2 text-[13px]">
-              <button
-                onClick={() => toggleAccountInBudget(activeAccount.id)}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-medium apple-transition ${
-                  activeAccount.includeInBudget !== false
-                    ? 'bg-[var(--positive-bg)] text-[var(--positive)] hover:opacity-85'
-                    : 'bg-[var(--surface-nested)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)]'
-                }`}
-                title="Toggle whether this account is included in your monthly budget"
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
+          <div className="flex flex-wrap items-center gap-2 text-[13px]">
+            <button
+              type="button"
+              onClick={() => openCsvImport(activeAccount?.id)}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap bg-[var(--surface-nested)] text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+              <span>Import CSV</span>
+            </button>
+            {activeAccount && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => toggleAccountInBudget(activeAccount.id)}
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap apple-transition ${
                     activeAccount.includeInBudget !== false
-                      ? 'bg-[var(--positive)]'
-                      : 'bg-[var(--text-tertiary)]'
+                      ? 'bg-[var(--positive-bg)] text-[var(--positive)] hover:opacity-85'
+                      : 'bg-[var(--surface-nested)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)]'
                   }`}
-                />
-                <span>{activeAccount.includeInBudget !== false ? 'In Budget' : 'Off Budget'}</span>
-              </button>
-              <button
-                onClick={() => setReconcileAccountId(activeAccount.id)}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-medium bg-[var(--surface-nested)] text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[var(--positive)]" />
-                <span>Reconcile</span>
-              </button>
-            </div>
-          )}
+                  title="Toggle whether this account is included in your monthly budget"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      activeAccount.includeInBudget !== false
+                        ? 'bg-[var(--positive)]'
+                        : 'bg-[var(--text-tertiary)]'
+                    }`}
+                  />
+                  <span>{activeAccount.includeInBudget !== false ? 'In Budget' : 'Off Budget'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReconcileAccountId(activeAccount.id)}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap bg-[var(--surface-nested)] text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--positive)] shrink-0" />
+                  <span>Match Bank</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingAccountId(activeAccount.id)}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap bg-[var(--surface-nested)] text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition"
+                  title="Edit account name, type, or safety buffer"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
+                  <span>Edit</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Search & Status Segmented Filter */}
@@ -202,25 +249,101 @@ export const AccountRegisterView: React.FC = () => {
 
           <div className="flex items-center gap-3">
             <span className="text-[13px] font-medium text-[var(--text-tertiary)] hidden md:inline">
-              {filteredTxs.length} {filteredTxs.length === 1 ? 'item' : 'items'}
+              {filteredTxs.length}
+              {' '}
+              {filteredTxs.length === 1 ? 'item' : 'items'}
             </span>
             <div className="inline-flex items-center py-[4px] px-[4px] rounded-[12px] bg-[var(--control-bg)]">
-              {(['all', 'uncleared', 'cleared', 'reconciled'] as StatusFilter[]).map((st) => (
-                <button
-                  key={st}
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1 rounded-[8.5px] text-[13px] font-medium capitalize apple-transition ${
-                    statusFilter === st
-                      ? 'apple-pill-active text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {st === 'uncleared' ? 'Pending' : st}
-                </button>
-              ))}
+              {(['all', 'uncleared', 'cleared', 'reconciled'] as StatusFilter[]).map((st) => {
+                const labelMap: Record<StatusFilter, string> = {
+                  all: 'All',
+                  uncleared: 'Pending',
+                  cleared: 'Posted',
+                  reconciled: 'Verified',
+                };
+                return (
+                  <button
+                    type="button"
+                    key={st}
+                    onClick={() => setStatusFilter(st)}
+                    className={`px-3 py-1 rounded-[8.5px] text-[13px] font-medium apple-transition ${
+                      statusFilter === st
+                        ? 'apple-pill-active text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {labelMap[st]}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
+
+        {/* Upcoming & Due Scheduled Strip */}
+        {upcomingItems.length > 0 && (
+          <div className="rounded-[18px] apple-card p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--text-primary)]">
+                <CalendarClock className="w-4 h-4 text-[var(--accent)]" />
+                <span>Upcoming & Due (Next 14 Days)</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveView('cash')}
+                className="text-[12px] font-semibold text-[var(--accent)] hover:opacity-80"
+              >
+                Open Paycheck Plan →
+              </button>
+            </div>
+            <div className="divide-y divide-[var(--border-subtle)]">
+              {upcomingItems.map((occ) => {
+                const isDue = occ.date <= todayISO;
+                const isInflow = occ.amount > 0;
+                return (
+                  <div
+                    key={`${occ.scheduleId}_${occ.date}_${occ.accountId}`}
+                    className="py-2 flex flex-wrap items-center justify-between gap-2 text-[13px]"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`font-mono-num text-[12px] ${
+                          isDue ? 'font-semibold text-[var(--warning)]' : 'text-[var(--text-tertiary)]'
+                        }`}
+                      >
+                        {formatShortDate(occ.date)}
+                      </span>
+                      <span className="font-medium text-[var(--text-primary)] truncate">
+                        {occ.payee}
+                      </span>
+                      {isDue && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--warning-bg)] text-[var(--warning)]">
+                          Due
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`font-mono-num font-semibold ${
+                          isInflow ? 'text-[var(--positive)]' : 'text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {formatCents(occ.amount, { showSign: isInflow })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => confirmScheduledOccurrence(occ.scheduleId)}
+                        className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)] hover:opacity-85 apple-transition"
+                      >
+                        {isInflow ? 'Mark Received' : 'Mark Paid'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Premium Centered Transaction Ledger Card */}
         <div className="rounded-[22px] apple-card overflow-hidden">
@@ -252,7 +375,15 @@ export const AccountRegisterView: React.FC = () => {
               return (
                 <React.Fragment key={tx.id}>
                   <div
+                    role="button"
+                    tabIndex={0}
                     onClick={() => openEditTransaction(tx)}
+                    onKeyDown={(e) => {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        openEditTransaction(tx);
+                      }
+                    }}
                     className={`grid items-center px-4 sm:px-5 py-3.5 sm:py-3 hover:bg-[var(--row-hover)] active:bg-[var(--row-hover)] cursor-pointer apple-transition ${
                       isAll
                         ? 'grid-cols-[1fr_auto_36px] sm:grid-cols-[90px_1fr_136px_156px_116px_44px]'
@@ -278,9 +409,19 @@ export const AccountRegisterView: React.FC = () => {
                         </div>
                         <div className="flex items-center gap-1.5 text-[12.5px] sm:text-[13px] text-[var(--text-tertiary)] truncate mt-0.5 sm:mt-0">
                           <span className="sm:hidden truncate">
-                            {getCategoryLabel(tx)} · {formatShortDate(tx.date)}
+                            {getCategoryLabel(tx)}
+                            {' '}
+                            ·
+                            {formatShortDate(tx.date)}
                           </span>
-                          {tx.memo && <span className="hidden sm:inline truncate">{tx.memo}</span>}
+                          {tx.memo && (
+                            <span
+                              title={tx.memo}
+                              className="hidden sm:inline max-w-[300px] text-[12px] text-[var(--text-tertiary)]/80 truncate"
+                            >
+                              {tx.memo}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -292,12 +433,8 @@ export const AccountRegisterView: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Category with Matching Color Dot */}
-                    <div className="hidden sm:flex items-center gap-2 min-w-0 pr-3 text-[13px]">
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: visual.color }}
-                      />
+                    {/* Category */}
+                    <div className="hidden sm:flex items-center min-w-0 pr-3 text-[13px]">
                       <span className="text-[var(--text-secondary)] truncate">
                         {getCategoryLabel(tx)}
                       </span>
@@ -313,48 +450,58 @@ export const AccountRegisterView: React.FC = () => {
                     </div>
 
                     {/* Cleared / Pending Status */}
-                    <div
-                      className="flex justify-center"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleCleared(tx.id);
-                      }}
-                    >
+                    <div className="flex justify-center">
                       {tx.cleared === 'reconciled' ? (
                         <span
                           className="inline-flex items-center justify-center w-6 h-6 rounded-full text-[var(--positive)] bg-[var(--positive-bg)]"
-                          title="Reconciled (Locked)"
+                          title="Verified with bank (Locked)"
                         >
                           <Lock className="w-3 h-3" />
                         </span>
                       ) : (
                         <button
                           type="button"
-                          className={`inline-flex items-center justify-center w-6 h-6 rounded-full apple-transition ${
-                            tx.cleared === 'cleared'
-                              ? 'bg-[var(--positive-bg)] text-[var(--positive)] hover:opacity-80'
-                              : 'border border-[var(--border-strong)] text-transparent hover:border-[var(--positive)]'
-                          }`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleCleared(tx.id);
+                          }}
+                          className="inline-flex items-center justify-center w-9 h-9 -my-1.5 rounded-full apple-transition"
                           title={
                             tx.cleared === 'cleared'
-                              ? 'Cleared (click to mark pending)'
-                              : 'Pending (click to mark cleared)'
+                              ? 'Posted (click to mark pending)'
+                              : 'Pending (click to mark posted)'
                           }
-                          aria-label={tx.cleared === 'cleared' ? 'Cleared' : 'Pending'}
+                          aria-label={tx.cleared === 'cleared' ? 'Posted' : 'Pending'}
                         >
-                          <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                          <span
+                            className={`inline-flex items-center justify-center w-6 h-6 rounded-full apple-transition ${
+                              tx.cleared === 'cleared'
+                                ? 'bg-[var(--control-bg)] text-[var(--text-secondary)] hover:bg-[var(--positive-bg)] hover:text-[var(--positive)]'
+                                : 'border border-[var(--border-strong)] text-transparent hover:border-[var(--positive)]'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                          </span>
                         </button>
                       )}
                     </div>
                   </div>
 
                   {/* Subtle Split Sub-Rows */}
-                  {tx.splits &&
-                    tx.splits.length > 0 &&
-                    tx.splits.map((sp) => (
+                  {tx.splits
+                    && tx.splits.length > 0
+                    && tx.splits.map((sp) => (
                       <div
                         key={sp.id}
+                        role="button"
+                        tabIndex={0}
                         onClick={() => openEditTransaction(tx)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openEditTransaction(tx);
+                          }
+                        }}
                         className={`grid items-center px-5 py-2.5 bg-[var(--surface-nested)]/45 text-[13px] text-[var(--text-secondary)] cursor-pointer hover:bg-[var(--row-hover)] ${
                           isAll
                             ? 'grid-cols-[84px_1fr_108px_40px] sm:grid-cols-[90px_1fr_136px_156px_116px_44px]'
@@ -363,12 +510,14 @@ export const AccountRegisterView: React.FC = () => {
                       >
                         <div />
                         <div className="pl-11 text-[var(--text-tertiary)] truncate">
-                          ↳ {sp.memo || 'Split item'}
+                          ↳
+                          {' '}
+                          {sp.memo || 'Split item'}
                         </div>
                         {isAll && <div className="hidden sm:block" />}
                         <div className="hidden sm:block pr-3 font-medium text-[var(--text-secondary)] truncate">
                           {sp.categoryId === null
-                            ? 'Ready to Assign'
+                            ? 'Cash to Plan'
                             : categoryMap.get(sp.categoryId)?.name ?? 'Uncategorized'}
                         </div>
                         <div
@@ -399,6 +548,7 @@ export const AccountRegisterView: React.FC = () => {
                 </p>
                 {!search && statusFilter === 'all' && (
                   <button
+                    type="button"
                     onClick={() => openAddTransaction(isAll ? undefined : activeAccountId)}
                     className="mt-4 px-4 py-2 rounded-full text-[13px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] apple-transition"
                   >

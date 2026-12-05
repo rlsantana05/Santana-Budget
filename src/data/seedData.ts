@@ -1,10 +1,10 @@
-import type { BudgetState, Transaction } from '../types/budget';
-import { addMonths, getCurrentMonthKey } from '../utils/format';
+import type { BudgetState, ScheduledTransaction, Transaction } from '../types/budget';
+import { addMonths, getCurrentMonthKey, getTodayISO } from '../utils/format';
+import { addDaysISO } from '../engine/cashFlowEngine';
 
 export const CURRENT_SCHEMA_VERSION = 1;
 
 export function createBlankBudgetState(): BudgetState {
-  const now = new Date().toISOString();
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     budgetName: 'Santana Budget',
@@ -16,14 +16,25 @@ export function createBlankBudgetState(): BudgetState {
       { id: 'grp_savings', name: 'Savings Goals', sortOrder: 4 },
     ],
     categories: [
-      { id: 'cat_rent', groupId: 'grp_bills', name: 'Rent / Mortgage', sortOrder: 1 },
-      { id: 'cat_utilities', groupId: 'grp_bills', name: 'Utilities', sortOrder: 2 },
-      { id: 'cat_groceries', groupId: 'grp_needs', name: 'Groceries', sortOrder: 1 },
-      { id: 'cat_dining', groupId: 'grp_wants', name: 'Dining Out', sortOrder: 1 },
-      { id: 'cat_emergency', groupId: 'grp_savings', name: 'Emergency Fund', sortOrder: 1 },
+      {
+        id: 'cat_rent', groupId: 'grp_bills', name: 'Rent / Mortgage', sortOrder: 1,
+      },
+      {
+        id: 'cat_utilities', groupId: 'grp_bills', name: 'Utilities', sortOrder: 2,
+      },
+      {
+        id: 'cat_groceries', groupId: 'grp_needs', name: 'Groceries', sortOrder: 1,
+      },
+      {
+        id: 'cat_dining', groupId: 'grp_wants', name: 'Dining Out', sortOrder: 1,
+      },
+      {
+        id: 'cat_emergency', groupId: 'grp_savings', name: 'Emergency Fund', sortOrder: 1,
+      },
     ],
     assignments: {},
     transactions: [],
+    scheduledTransactions: [],
   };
 }
 
@@ -46,6 +57,7 @@ export function createSeedBudgetState(): BudgetState {
       name: 'Chase Checking',
       type: 'checking' as const,
       closed: false,
+      safetyCushion: 25000,
       lastReconciledAt: `${m1}-28T18:00:00.000Z`,
       createdAt,
     },
@@ -85,7 +97,9 @@ export function createSeedBudgetState(): BudgetState {
   ];
 
   const categoryGroups = [
-    { id: 'grp_cc', name: 'Credit Card Payments', sortOrder: 0, isCreditCardGroup: true },
+    {
+      id: 'grp_cc', name: 'Credit Card Payments', sortOrder: 0, isCreditCardGroup: true,
+    },
     { id: 'grp_bills', name: 'Bills & Fixed', sortOrder: 1 },
     { id: 'grp_needs', name: 'Everyday Needs', sortOrder: 2 },
     { id: 'grp_wants', name: 'Lifestyle & Wants', sortOrder: 3 },
@@ -115,6 +129,8 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_bills',
       name: 'Rent & Housing',
       sortOrder: 0,
+      tier: 'bill' as const,
+      dueDay: 1,
       target: { type: 'monthly_spending' as const, amount: 225000 },
       note: 'Due on the 1st via ACH auto-pay.',
     },
@@ -123,6 +139,8 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_bills',
       name: 'Electric & Gas',
       sortOrder: 1,
+      tier: 'bill' as const,
+      dueDay: 12,
       target: { type: 'monthly_spending' as const, amount: 14500 },
     },
     {
@@ -130,6 +148,8 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_bills',
       name: 'Fiber Internet & Mobile',
       sortOrder: 2,
+      tier: 'bill' as const,
+      dueDay: 18,
       target: { type: 'monthly_spending' as const, amount: 13500 },
     },
     {
@@ -137,6 +157,8 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_bills',
       name: 'Apple One & Subscriptions',
       sortOrder: 3,
+      tier: 'bill' as const,
+      dueDay: 22,
       target: { type: 'monthly_spending' as const, amount: 6500 },
     },
     // Everyday Needs
@@ -145,6 +167,7 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_needs',
       name: 'Groceries',
       sortOrder: 0,
+      tier: 'flex' as const,
       target: { type: 'monthly_spending' as const, amount: 65000 },
       note: 'Trader Joe’s, Whole Foods, and local farmers market.',
     },
@@ -153,6 +176,7 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_needs',
       name: 'Transit & Fuel',
       sortOrder: 1,
+      tier: 'flex' as const,
       target: { type: 'monthly_spending' as const, amount: 18000 },
     },
     {
@@ -160,6 +184,7 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_needs',
       name: 'Health & Fitness',
       sortOrder: 2,
+      tier: 'flex' as const,
       target: { type: 'monthly_spending' as const, amount: 12000 },
     },
     // Wants
@@ -168,6 +193,7 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_wants',
       name: 'Dining & Coffee',
       sortOrder: 0,
+      tier: 'flex' as const,
       target: { type: 'monthly_spending' as const, amount: 32000 },
     },
     {
@@ -175,6 +201,7 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_wants',
       name: 'Shopping & Home',
       sortOrder: 1,
+      tier: 'flex' as const,
       target: { type: 'monthly_spending' as const, amount: 20000 },
     },
     {
@@ -182,6 +209,7 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_wants',
       name: 'Entertainment',
       sortOrder: 2,
+      tier: 'flex' as const,
       target: { type: 'monthly_spending' as const, amount: 12000 },
     },
     // Savings & True Expenses
@@ -190,6 +218,7 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_savings',
       name: 'Emergency Reserve',
       sortOrder: 0,
+      tier: 'goal' as const,
       target: { type: 'monthly_savings' as const, amount: 60000 },
       note: '6-month living expense buffer held in Apple Savings.',
     },
@@ -198,6 +227,7 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_savings',
       name: 'Kyoto Trip Fund',
       sortOrder: 1,
+      tier: 'goal' as const,
       target: { type: 'balance_by_date' as const, amount: 420000, targetMonth: travelTargetMonth },
       note: 'Flights, ryokan stay, and JR Pass.',
     },
@@ -206,6 +236,7 @@ export function createSeedBudgetState(): BudgetState {
       groupId: 'grp_savings',
       name: 'Hardware Upgrade',
       sortOrder: 2,
+      tier: 'goal' as const,
       target: { type: 'monthly_savings' as const, amount: 15000 },
     },
   ];
@@ -224,7 +255,7 @@ export function createSeedBudgetState(): BudgetState {
     toName: string,
     amountCents: number, // positive amount transferred
     cleared: 'reconciled' | 'cleared' | 'uncleared',
-    memo = ''
+    memo = '',
   ) => {
     const idFrom = `tx_seed_${txSeq++}`;
     const idTo = `tx_seed_${txSeq++}`;
@@ -286,7 +317,7 @@ export function createSeedBudgetState(): BudgetState {
   // Helper to seed a full historical month (m3, m2, m1)
   const seedHistoricalMonth = (
     m: string,
-    idx: number // 0 = m3, 1 = m2, 2 = m1
+    idx: number, // 0 = m3, 1 = m2, 2 = m1
   ) => {
     const status = 'reconciled' as const;
     // Two bi-monthly paychecks ($3,150 each = $6,300/mo)
@@ -461,8 +492,12 @@ export function createSeedBudgetState(): BudgetState {
       amount: -(splitGroc + splitShop),
       cleared: status,
       splits: [
-        { id: `sp_${txSeq}_1`, categoryId: 'cat_groceries', memo: 'Pantry staples', amount: -splitGroc },
-        { id: `sp_${txSeq}_2`, categoryId: 'cat_shopping', memo: 'Home essentials', amount: -splitShop },
+        {
+          id: `sp_${txSeq}_1`, categoryId: 'cat_groceries', memo: 'Pantry staples', amount: -splitGroc,
+        },
+        {
+          id: `sp_${txSeq}_2`, categoryId: 'cat_shopping', memo: 'Home essentials', amount: -splitShop,
+        },
       ],
     });
 
@@ -486,12 +521,11 @@ export function createSeedBudgetState(): BudgetState {
       'Apple Savings (HYSA)',
       95000,
       status,
-      'Monthly savings transfer'
+      'Monthly savings transfer',
     );
 
     // Pay off Apple Card & Sapphire in full at end of month
-    const appleTotal =
-      13500 + 6495 + (15840 + idx * 620) + (19420 + idx * 410) + (16230 - idx * 300) + 13600 + 11500 + splitGroc + splitShop;
+    const appleTotal = 13500 + 6495 + (15840 + idx * 620) + (19420 + idx * 410) + (16230 - idx * 300) + 13600 + 11500 + splitGroc + splitShop;
     const sapphireTotal = 3850 + (14200 + idx * 1200) + 7460 + 5800;
 
     addTransfer(
@@ -502,7 +536,7 @@ export function createSeedBudgetState(): BudgetState {
       'Apple Card',
       appleTotal,
       status,
-      'Auto-pay statement in full'
+      'Auto-pay statement in full',
     );
     addTransfer(
       `${m}-27`,
@@ -512,7 +546,7 @@ export function createSeedBudgetState(): BudgetState {
       'Sapphire Preferred',
       sapphireTotal,
       status,
-      'Auto-pay statement in full'
+      'Auto-pay statement in full',
     );
   };
 
@@ -606,8 +640,12 @@ export function createSeedBudgetState(): BudgetState {
     amount: -14890,
     cleared: 'uncleared',
     splits: [
-      { id: 'sp_cur_1', categoryId: 'cat_groceries', memo: 'Snacks & coffee', amount: -6240 },
-      { id: 'sp_cur_2', categoryId: 'cat_shopping', memo: 'Minimalist desk lamp', amount: -8650 },
+      {
+        id: 'sp_cur_1', categoryId: 'cat_groceries', memo: 'Snacks & coffee', amount: -6240,
+      },
+      {
+        id: 'sp_cur_2', categoryId: 'cat_shopping', memo: 'Minimalist desk lamp', amount: -8650,
+      },
     ],
   });
   addTx({
@@ -672,7 +710,7 @@ export function createSeedBudgetState(): BudgetState {
     'Apple Savings (HYSA)',
     60000,
     'cleared',
-    'Emergency reserve transfer'
+    'Emergency reserve transfer',
   );
 
   // Monthly Assignments
@@ -740,6 +778,70 @@ export function createSeedBudgetState(): BudgetState {
     },
   };
 
+  const today = getTodayISO();
+  const scheduledTransactions: ScheduledTransaction[] = [
+    {
+      id: 'sched_pay_1',
+      accountId: 'acc_checking',
+      payee: 'Paycheck — Primary',
+      categoryId: null,
+      memo: 'Biweekly direct deposit',
+      amount: 210000,
+      frequency: 'biweekly',
+      nextDate: addDaysISO(today, 6),
+    },
+    {
+      id: 'sched_pay_2',
+      accountId: 'acc_checking',
+      payee: 'Paycheck — Partner',
+      categoryId: null,
+      memo: 'Semimonthly direct deposit',
+      amount: 165000,
+      frequency: 'semimonthly',
+      nextDate: addDaysISO(today, 10),
+    },
+    {
+      id: 'sched_rent',
+      accountId: 'acc_checking',
+      payee: 'Avalon Apartments',
+      categoryId: 'cat_rent',
+      memo: 'Monthly rent ACH',
+      amount: -225000,
+      frequency: 'monthly',
+      nextDate: addDaysISO(today, 3),
+    },
+    {
+      id: 'sched_utilities',
+      accountId: 'acc_checking',
+      payee: 'ConEdison Electric & Gas',
+      categoryId: 'cat_utilities',
+      memo: 'Variable utility bill',
+      amount: -14500,
+      frequency: 'monthly',
+      nextDate: addDaysISO(today, 8),
+    },
+    {
+      id: 'sched_internet',
+      accountId: 'acc_checking',
+      payee: 'Sonic Fiber & Mobile',
+      categoryId: 'cat_internet',
+      memo: 'Auto-pay internet',
+      amount: -13500,
+      frequency: 'monthly',
+      nextDate: addDaysISO(today, 14),
+    },
+    {
+      id: 'sched_subs',
+      accountId: 'acc_checking',
+      payee: 'Apple One Premier',
+      categoryId: 'cat_subscriptions',
+      memo: 'Monthly subscription bundle',
+      amount: -6500,
+      frequency: 'monthly',
+      nextDate: addDaysISO(today, 18),
+    },
+  ];
+
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     budgetName: 'Santana Budget',
@@ -748,5 +850,6 @@ export function createSeedBudgetState(): BudgetState {
     categories,
     assignments,
     transactions,
+    scheduledTransactions,
   };
 }

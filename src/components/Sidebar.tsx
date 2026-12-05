@@ -1,11 +1,13 @@
 import React from 'react';
 import {
   BarChart3,
+  CalendarClock,
   CreditCard,
   Landmark,
   Layers,
   Monitor,
   Moon,
+  Pencil,
   Plus,
   Settings,
   Sun,
@@ -13,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBudget } from '../store/BudgetContext';
+import { buildPaycheckTimeline } from '../engine/paycheckPlanEngine';
 import { formatCents } from '../utils/format';
 import type { ThemeMode } from '../types/budget';
 
@@ -25,6 +28,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   const {
     state,
     accountBalances,
+    selectedMonth,
+    getPaycheckPlanMonth,
     activeView,
     setActiveView,
     activeAccountId,
@@ -32,11 +37,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
     theme,
     setTheme,
     setIsAddAccountOpen,
+    setEditingAccountId,
     setIsSettingsOpen,
   } = useBudget();
 
+  const paycheckPlan = getPaycheckPlanMonth(selectedMonth);
+  const paycheckTimeline = buildPaycheckTimeline(paycheckPlan.startingBuffer, paycheckPlan.items);
+  const paycheckHighRisk = paycheckTimeline.riskLevel === 'HIGH';
+
   const budgetAccounts = state.accounts.filter((a) => !a.closed && a.includeInBudget !== false);
   const trackingAccounts = state.accounts.filter((a) => !a.closed && a.includeInBudget === false);
+  const closedAccounts = state.accounts.filter((a) => a.closed);
 
   const budgetTotal = budgetAccounts.reduce((s, a) => s + (accountBalances[a.id]?.workingBalance ?? 0), 0);
   const trackingTotal = trackingAccounts.reduce((s, a) => s + (accountBalances[a.id]?.workingBalance ?? 0), 0);
@@ -54,7 +65,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   ];
 
   const sidebarContent = (
-    <aside className="flex flex-col h-full w-[284px] shrink-0 bg-[var(--sidebar)] apple-vibrancy select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <aside className="flex flex-col h-full w-[284px] shrink-0 bg-[var(--sidebar)] border-r border-[var(--border-subtle)] apple-vibrancy select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* App Identity — Seamless borderless header (no crosshair lines) */}
       <div className="h-[60px] px-4 flex items-center justify-between">
         <div className="flex items-center gap-3 min-w-0">
@@ -72,6 +83,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
           </div>
         </div>
         <button
+          type="button"
           onClick={onCloseMobile}
           className="lg:hidden p-2 rounded-full text-[var(--text-secondary)] hover:bg-[var(--control-bg)] apple-transition"
           aria-label="Close sidebar"
@@ -82,42 +94,85 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
 
       {/* Navigation & Accounts */}
       <div className="flex-1 overflow-y-auto px-3 py-2 space-y-6">
-        {/* Primary Views — Borderless Matte Studio Pills */}
+        {/* Primary Views — Calm Monochrome Chrome */}
         <nav className="space-y-1">
           <button
+            type="button"
             onClick={() => handleNav(() => setActiveView('budget'))}
             className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-[14px] apple-transition ${
               activeView === 'budget'
-                ? 'bg-black/[0.055] dark:bg-white/[0.075] text-[var(--text-primary)] font-semibold'
+                ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)] dark:bg-white/[0.08] dark:shadow-none text-[var(--text-primary)] font-semibold'
                 : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
             }`}
           >
-            <Layers className="w-[17px] h-[17px] stroke-[1.75] shrink-0 text-[#7B9CFF]" />
+            <Layers
+              className={`w-[17px] h-[17px] stroke-[1.75] shrink-0 ${
+                activeView === 'budget' ? 'text-[var(--accent)]' : 'text-[var(--text-tertiary)]'
+              }`}
+            />
             <span>Budget</span>
           </button>
 
           <button
-            onClick={() => handleNav(() => setActiveView('reports'))}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-[14px] apple-transition ${
-              activeView === 'reports'
-                ? 'bg-black/[0.055] dark:bg-white/[0.075] text-[var(--text-primary)] font-semibold'
-                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
-            }`}
-          >
-            <BarChart3 className="w-[17px] h-[17px] stroke-[1.75] shrink-0 text-[#F06292]" />
-            <span>Reports</span>
-          </button>
-
-          <button
-            onClick={() => handleNav(() => openAccountView('all'))}
+            type="button"
+            data-testid="nav-real-cash"
+            onClick={() => handleNav(() => setActiveView('cash'))}
             className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-[12px] text-[14px] apple-transition ${
-              activeView === 'account' && activeAccountId === 'all'
-                ? 'bg-black/[0.055] dark:bg-white/[0.075] text-[var(--text-primary)] font-semibold'
+              activeView === 'cash'
+                ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)] dark:bg-white/[0.08] dark:shadow-none text-[var(--text-primary)] font-semibold'
                 : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
             }`}
           >
             <span className="flex items-center gap-3 min-w-0">
-              <Landmark className="w-[17px] h-[17px] stroke-[1.75] shrink-0 text-[#4CD98B]" />
+              <CalendarClock
+                className={`w-[17px] h-[17px] stroke-[1.75] shrink-0 ${
+                  activeView === 'cash' ? 'text-[var(--accent)]' : 'text-[var(--text-tertiary)]'
+                }`}
+              />
+              <span>Paycheck Plan</span>
+            </span>
+            {paycheckHighRisk && (
+              <span
+                className="w-2 h-2 rounded-full shrink-0 bg-[var(--danger)]"
+                title="High risk of overspending in selected month"
+              />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleNav(() => setActiveView('reports'))}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-[14px] apple-transition ${
+              activeView === 'reports'
+                ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)] dark:bg-white/[0.08] dark:shadow-none text-[var(--text-primary)] font-semibold'
+                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
+            }`}
+          >
+            <BarChart3
+              className={`w-[17px] h-[17px] stroke-[1.75] shrink-0 ${
+                activeView === 'reports' ? 'text-[var(--accent)]' : 'text-[var(--text-tertiary)]'
+              }`}
+            />
+            <span>Reports</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleNav(() => openAccountView('all'))}
+            className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-[12px] text-[14px] apple-transition ${
+              activeView === 'account' && activeAccountId === 'all'
+                ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)] dark:bg-white/[0.08] dark:shadow-none text-[var(--text-primary)] font-semibold'
+                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
+            }`}
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <Landmark
+                className={`w-[17px] h-[17px] stroke-[1.75] shrink-0 ${
+                  activeView === 'account' && activeAccountId === 'all'
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-tertiary)]'
+                }`}
+              />
               <span className="truncate">All Accounts</span>
             </span>
             <span className="font-mono-num text-[13px] shrink-0 text-[var(--text-secondary)]">
@@ -129,7 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
         {/* Budget Accounts (included in budget calculations) */}
         <div>
           <div className="px-3 mb-1.5 flex items-center justify-between text-[13px] font-semibold text-[var(--text-secondary)]">
-            <span>Budget accounts</span>
+            <span>Budget Accounts</span>
             <span className="font-mono-num font-medium text-[var(--text-secondary)]">
               {formatCents(budgetTotal)}
             </span>
@@ -143,47 +198,60 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
               {budgetAccounts.map((acc) => {
                 const bal = accountBalances[acc.id]?.workingBalance ?? 0;
                 const isSelected = activeView === 'account' && activeAccountId === acc.id;
+                let balClass = 'text-[var(--text-secondary)]';
+                if (bal < 0) balClass = 'text-[var(--danger)]';
+                else if (isSelected) balClass = 'text-[var(--accent)]';
                 return (
-                  <button
+                  <div
                     key={acc.id}
-                    onClick={() => handleNav(() => openAccountView(acc.id))}
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-[9px] text-[13px] apple-transition ${
+                    className={`group/acc flex items-center gap-0.5 rounded-[9px] apple-transition ${
                       isSelected
-                        ? 'bg-[var(--row-selected)] text-[var(--accent)] font-semibold'
-                        : 'text-[var(--text-primary)]/90 hover:bg-[var(--row-hover)]'
+                        ? 'bg-[var(--row-selected)]'
+                        : 'hover:bg-[var(--row-hover)]'
                     }`}
                   >
-                    <span className="flex items-center gap-2 truncate">
-                      {acc.type === 'credit' ? (
-                        <CreditCard className="w-3.5 h-3.5 shrink-0 text-[#AF52DE]" />
-                      ) : (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--positive)] shrink-0" />
-                      )}
-                      <span className="truncate">{acc.name}</span>
-                    </span>
-                    <span
-                      className={`font-mono-num text-[13px] shrink-0 ${
-                        bal < 0
-                          ? 'text-[var(--danger)]'
-                          : isSelected
-                          ? 'text-[var(--accent)]'
-                          : 'text-[var(--text-secondary)]'
+                    <button
+                      type="button"
+                      onClick={() => handleNav(() => openAccountView(acc.id))}
+                      className={`flex-1 min-w-0 flex items-center justify-between gap-2 pl-3 pr-1.5 py-1.5 text-[13px] apple-transition ${
+                        isSelected
+                          ? 'text-[var(--accent)] font-semibold'
+                          : 'text-[var(--text-primary)]/90'
                       }`}
                     >
-                      {formatCents(bal)}
-                    </span>
-                  </button>
+                      <span className="flex items-center gap-2 truncate">
+                        {acc.type === 'credit' ? (
+                          <CreditCard className="w-3.5 h-3.5 shrink-0 text-[#AF52DE]" />
+                        ) : (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--positive)] shrink-0" />
+                        )}
+                        <span className="truncate">{acc.name}</span>
+                      </span>
+                      <span className={`font-mono-num text-[13px] shrink-0 ${balClass}`}>
+                        {formatCents(bal)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNav(() => setEditingAccountId(acc.id))}
+                      aria-label={`Edit ${acc.name}`}
+                      title={`Edit ${acc.name}`}
+                      className="opacity-70 lg:opacity-0 lg:group-hover/acc:opacity-100 focus:opacity-100 p-2 lg:p-1.5 mr-1 rounded-[7px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
+                    >
+                      <Pencil className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
+                    </button>
+                  </div>
                 );
               })}
             </div>
           )}
         </div>
 
-        {/* Tracking / Off-Budget Accounts */}
+        {/* Off-Budget Accounts */}
         {trackingAccounts.length > 0 && (
           <div>
             <div className="px-3 mb-1.5 flex items-center justify-between text-[13px] font-semibold text-[var(--text-secondary)]">
-              <span>Tracking</span>
+              <span>Off-Budget</span>
               <span className="font-mono-num font-medium text-[var(--text-secondary)]">
                 {formatCents(trackingTotal)}
               </span>
@@ -193,31 +261,90 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                 const bal = accountBalances[acc.id]?.workingBalance ?? 0;
                 const isSelected = activeView === 'account' && activeAccountId === acc.id;
                 return (
-                  <button
+                  <div
                     key={acc.id}
-                    onClick={() => handleNav(() => openAccountView(acc.id))}
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-[9px] text-[13px] apple-transition ${
+                    className={`group/acc flex items-center gap-0.5 rounded-[9px] apple-transition ${
                       isSelected
-                        ? 'bg-[var(--row-selected)] text-[var(--accent)] font-semibold'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
+                        ? 'bg-[var(--row-selected)]'
+                        : 'hover:bg-[var(--row-hover)]'
                     }`}
                   >
-                    <span className="flex items-center gap-2 truncate">
-                      {acc.type === 'credit' ? (
-                        <CreditCard className="w-3.5 h-3.5 shrink-0 text-[var(--text-tertiary)]" />
-                      ) : (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--text-tertiary)] shrink-0" />
-                      )}
-                      <span className="truncate">{acc.name}</span>
-                    </span>
-                    <span
-                      className={`font-mono-num text-[13px] shrink-0 ${
-                        isSelected ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'
+                    <button
+                      type="button"
+                      onClick={() => handleNav(() => openAccountView(acc.id))}
+                      className={`flex-1 min-w-0 flex items-center justify-between gap-2 pl-3 pr-1.5 py-1.5 text-[13px] apple-transition ${
+                        isSelected
+                          ? 'text-[var(--accent)] font-semibold'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {formatCents(bal)}
-                    </span>
-                  </button>
+                      <span className="flex items-center gap-2 truncate">
+                        {acc.type === 'credit' ? (
+                          <CreditCard className="w-3.5 h-3.5 shrink-0 text-[var(--text-tertiary)]" />
+                        ) : (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--text-tertiary)] shrink-0" />
+                        )}
+                        <span className="truncate">{acc.name}</span>
+                      </span>
+                      <span
+                        className={`font-mono-num text-[13px] shrink-0 ${
+                          isSelected ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {formatCents(bal)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNav(() => setEditingAccountId(acc.id))}
+                      aria-label={`Edit ${acc.name}`}
+                      title={`Edit ${acc.name}`}
+                      className="opacity-70 lg:opacity-0 lg:group-hover/acc:opacity-100 focus:opacity-100 p-2 lg:p-1.5 mr-1 rounded-[7px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
+                    >
+                      <Pencil className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Closed Accounts */}
+        {closedAccounts.length > 0 && (
+          <div>
+            <div className="px-3 mb-1.5 text-[13px] font-semibold text-[var(--text-tertiary)]">
+              Closed
+            </div>
+            <div className="space-y-0.5">
+              {closedAccounts.map((acc) => {
+                const isSelected = activeView === 'account' && activeAccountId === acc.id;
+                return (
+                  <div
+                    key={acc.id}
+                    className={`group/acc flex items-center gap-0.5 rounded-[9px] apple-transition ${
+                      isSelected
+                        ? 'bg-[var(--row-selected)]'
+                        : 'hover:bg-[var(--row-hover)]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleNav(() => openAccountView(acc.id))}
+                      className="flex-1 min-w-0 flex items-center justify-between gap-2 pl-3 pr-1.5 py-1.5 text-[13px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] apple-transition"
+                    >
+                      <span className="truncate">{acc.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNav(() => setEditingAccountId(acc.id))}
+                      aria-label={`Edit ${acc.name}`}
+                      title={`Edit ${acc.name}`}
+                      className="opacity-70 lg:opacity-0 lg:group-hover/acc:opacity-100 focus:opacity-100 p-2 lg:p-1.5 mr-1 rounded-[7px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
+                    >
+                      <Pencil className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -227,6 +354,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
         {/* Add Account Button */}
         <div className="px-0.5">
           <button
+            type="button"
             onClick={() => handleNav(() => setIsAddAccountOpen(true))}
             className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[var(--accent)] bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] apple-transition"
           >
@@ -247,6 +375,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
             const active = theme === opt.mode;
             return (
               <button
+                type="button"
                 key={opt.mode}
                 onClick={() => setTheme(opt.mode)}
                 className={`flex items-center justify-center gap-1 py-1 rounded-[7.5px] text-[13px] font-medium apple-transition ${
@@ -264,6 +393,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
         </div>
 
         <button
+          type="button"
           onClick={() => handleNav(() => setIsSettingsOpen(true))}
           className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[9px] text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)] apple-transition"
         >
@@ -283,8 +413,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-black/35 dark:bg-black/60 backdrop-blur-sm"
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            className="fixed inset-0 bg-black/35 dark:bg-black/60 backdrop-blur-sm cursor-default"
             onClick={onCloseMobile}
           />
           <div className="relative z-10 h-full">{sidebarContent}</div>
