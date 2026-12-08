@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getDbStats, saveBudgetState } from './db.mjs';
 
-const RAW_DIR =
-  process.argv[2] ||
-  '/Users/leonardosantana/.gemini/antigravity/brain/6f6b612c-b2e9-4e08-9add-4dd740175559/scratch/chase_raw';
+const RAW_DIR = process.argv[2];
+if (!RAW_DIR) {
+  console.error('Usage: node server/importChase.mjs <path-to-chase-csv-dir>');
+  process.exit(1);
+}
 
 const ACCOUNT_DEFS = [
   {

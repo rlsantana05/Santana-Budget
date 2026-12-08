@@ -22,18 +22,10 @@ import { computeAccountBalances, computeAllMonths } from '../engine/budgetEngine
 import { advanceScheduleDate } from '../engine/cashFlowEngine';
 import { seedPaycheckPlanMonth } from '../engine/paycheckPlanEngine';
 import { applySaveTransaction, type SaveTransactionInput } from '../engine/transactionMutations';
-import type { RealCashState } from '../engine/realCash';
 import { createBlankBudgetState, createSeedBudgetState, CURRENT_SCHEMA_VERSION } from '../data/seedData';
 import {
   addMonths, formatCents, generateId, getCurrentMonthKey, getTodayISO,
 } from '../utils/format';
-
-export const emptyRealCash = (): RealCashState => ({
-  cashAccounts: [{ id: 'bank', name: 'Starting Cash', startingBalance: 0 }],
-  income: [],
-  categories: [],
-  upcomingBills: [],
-});
 
 const STORAGE_KEY = 'santana_budget_state_v1';
 const THEME_STORAGE_KEY = 'santana_budget_theme_v1';
@@ -96,8 +88,6 @@ function buildTransactionsFromSchedule(
 
 interface BudgetContextValue {
   state: BudgetState;
-  realCash: RealCashState;
-  setRealCash: (updater: (prev: RealCashState) => RealCashState) => void;
   allMonths: Record<string, MonthComputed>;
   currentMonthData: MonthComputed;
   accountBalances: Record<string, AccountBalances>;
@@ -255,13 +245,6 @@ function loadInitialTheme(): ThemeMode {
 
 export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<BudgetState>(loadInitialState);
-  const realCash = state.realCash ?? emptyRealCash();
-  const setRealCash = useCallback(
-    (updater: (prev: RealCashState) => RealCashState) => {
-      setState((prev) => ({ ...prev, realCash: updater(prev.realCash ?? emptyRealCash()) }));
-    },
-    [],
-  );
   const [activeView, setActiveView] = useState<ActiveView>('budget');
   const [activeAccountId, setActiveAccountId] = useState<string>('all');
   const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthKey);
@@ -301,13 +284,13 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Persist budget state (SQLite via /api/budget + localStorage cache)
+  // Persist budget state (Supabase via /api/budget + localStorage cache)
   const dbHydratedRef = useRef(false);
   const [dbHydrated, setDbHydrated] = useState(false);
   const skipNextSaveRef = useRef(false);
   const autoPostedOnceRef = useRef(false);
 
-  // Hydrate authoritative state from SQLite on initial mount
+  // Hydrate authoritative state from Supabase on initial mount
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -325,7 +308,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             // ignore
           }
         } else {
-          // Database is empty: seed SQLite with current initial state
+          // Database is empty: seed Supabase with current initial state
           await fetch('/api/budget', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -1712,8 +1695,6 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const value = useMemo<BudgetContextValue>(() => ({
     state,
-    realCash,
-    setRealCash,
     allMonths,
     currentMonthData,
     accountBalances,
@@ -1799,8 +1780,6 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     dismissToast,
   }), [
     state,
-    realCash,
-    setRealCash,
     allMonths,
     currentMonthData,
     accountBalances,

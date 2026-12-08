@@ -32,6 +32,7 @@ import {
   evaluateCurrencyExpression,
   formatCents,
   formatCentsPlain,
+  formatCompactDate,
   formatShortDate,
   getTodayISO,
 } from '../../utils/format';
@@ -50,15 +51,6 @@ function formatOrdinalDay(day: number): string {
   if (day % 10 === 2) return `${day}nd`;
   if (day % 10 === 3) return `${day}rd`;
   return `${day}th`;
-}
-
-function formatMonthDay(isoDate: string): string {
-  const [y, m, d] = isoDate.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
 }
 
 interface BudgetViewProps {
@@ -672,9 +664,9 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
 
                           let dueLabel: string | null = null;
                           if (linkedSched && schedInViewedMonth) {
-                            dueLabel = `Due ${formatMonthDay(linkedSched.nextDate)}`;
+                            dueLabel = `Due ${formatCompactDate(linkedSched.nextDate)}`;
                           } else if (linkedSched) {
-                            dueLabel = `Next ${formatMonthDay(linkedSched.nextDate)}`;
+                            dueLabel = `Next ${formatCompactDate(linkedSched.nextDate)}`;
                           } else if (tier === 'bill' && cat.dueDay !== undefined) {
                             dueLabel = `Due ${formatOrdinalDay(cat.dueDay)}`;
                           }

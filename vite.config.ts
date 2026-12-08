@@ -3,10 +3,10 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { createBudgetApiMiddleware } from './server/api.mjs';
 
-function sqliteApiPlugin() {
+function budgetApiPlugin() {
   const middleware = createBudgetApiMiddleware();
   return {
-    name: 'santana-sqlite-api',
+    name: 'santana-budget-api',
     configureServer(server) {
       server.middlewares.use(middleware);
     },
@@ -17,7 +17,7 @@ function sqliteApiPlugin() {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), sqliteApiPlugin()],
+  plugins: [react(), tailwindcss(), budgetApiPlugin()],
   build: {
     rollupOptions: {
       output: {
