@@ -17,11 +17,11 @@ import type {
   ThemeMode,
   ToastItem,
   Transaction,
-  TransactionSplit,
 } from '../types/budget';
 import { computeAccountBalances, computeAllMonths } from '../engine/budgetEngine';
 import { advanceScheduleDate } from '../engine/cashFlowEngine';
 import { seedPaycheckPlanMonth } from '../engine/paycheckPlanEngine';
+import { applySaveTransaction, type SaveTransactionInput } from '../engine/transactionMutations';
 import type { RealCashState } from '../engine/realCash';
 import { createBlankBudgetState, createSeedBudgetState, CURRENT_SCHEMA_VERSION } from '../data/seedData';
 import {
@@ -38,17 +38,7 @@ export const emptyRealCash = (): RealCashState => ({
 const STORAGE_KEY = 'santana_budget_state_v1';
 const THEME_STORAGE_KEY = 'santana_budget_theme_v1';
 
-export interface SaveTransactionInput {
-  accountId: string;
-  date: string;
-  payee: string;
-  categoryId: string | null;
-  memo: string;
-  amount: number;
-  cleared: 'uncleared' | 'cleared' | 'reconciled';
-  transferAccountId?: string;
-  splits?: TransactionSplit[];
-}
+export type { SaveTransactionInput };
 
 export type SaveScheduledInput = Omit<ScheduledTransaction, 'id'>;
 
@@ -1362,70 +1352,10 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const saveTransaction = useCallback(
     (input: SaveTransactionInput, existingId?: string) => {
-      setState((prev) => {
-        let nextTxs = [...prev.transactions];
-
-        // If editing an existing transaction, remove old paired transfer if it existed
-        if (existingId) {
-          const oldTx = nextTxs.find((t) => t.id === existingId);
-          if (oldTx?.transferTransactionId) {
-            nextTxs = nextTxs.filter((t) => t.id !== oldTx.transferTransactionId);
-          }
-          nextTxs = nextTxs.filter((t) => t.id !== existingId);
-        }
-
-        const id = existingId ?? generateId('tx');
-
-        if (input.transferAccountId && input.transferAccountId !== input.accountId) {
-          const fromAcc = prev.accounts.find((a) => a.id === input.accountId);
-          const toAcc = prev.accounts.find((a) => a.id === input.transferAccountId);
-          const pairId = generateId('tx');
-
-          const primaryTx: Transaction = {
-            id,
-            accountId: input.accountId,
-            date: input.date,
-            payee: `Transfer : ${toAcc?.name ?? 'Account'}`,
-            categoryId: null,
-            memo: input.memo,
-            amount: input.amount,
-            cleared: input.cleared,
-            transferAccountId: input.transferAccountId,
-            transferTransactionId: pairId,
-          };
-
-          const pairedTx: Transaction = {
-            id: pairId,
-            accountId: input.transferAccountId,
-            date: input.date,
-            payee: `Transfer : ${fromAcc?.name ?? 'Account'}`,
-            categoryId: null,
-            memo: input.memo,
-            amount: -input.amount,
-            cleared: input.cleared === 'reconciled' ? 'cleared' : input.cleared,
-            transferAccountId: input.accountId,
-            transferTransactionId: id,
-          };
-
-          nextTxs.push(primaryTx, pairedTx);
-        } else {
-          const hasSplits = input.splits && input.splits.length > 0;
-          const tx: Transaction = {
-            id,
-            accountId: input.accountId,
-            date: input.date,
-            payee: input.payee.trim() || 'Untitled Transaction',
-            categoryId: hasSplits ? null : input.categoryId,
-            memo: input.memo,
-            amount: input.amount,
-            cleared: input.cleared,
-            ...(hasSplits ? { splits: input.splits } : {}),
-          };
-          nextTxs.push(tx);
-        }
-
-        return { ...prev, transactions: nextTxs };
-      });
+      setState((prev) => ({
+        ...prev,
+        transactions: applySaveTransaction(prev.transactions, prev.accounts, input, existingId),
+      }));
     },
     [],
   );

@@ -91,6 +91,10 @@ export interface Transaction {
   transferAccountId?: string;
   transferTransactionId?: string;
   splits?: TransactionSplit[];
+  idempotencyKey?: string | null;
+  occurredAt?: string | null;
+  linkedBillId?: string | null;
+  cashSweptCents?: number;
 }
 
 export type MonthlyAssignments = Record<string, Record<string, number>>;
