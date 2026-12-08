@@ -118,7 +118,7 @@ export interface BudgetState {
 }
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type ActiveView = 'budget' | 'reports' | 'account' | 'cash';
+export type ActiveView = 'budget' | 'reports' | 'account' | 'cash' | 'bot';
 export type BudgetFilter = 'all' | 'underfunded' | 'overspent' | 'available';
 
 export interface CategoryMonthComputed {

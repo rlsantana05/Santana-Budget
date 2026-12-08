@@ -1,0 +1,86 @@
+import React from 'react';
+import { motion } from 'framer-motion';
+import {
+  Bar,
+  BarChart,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import type { MiniTrendProps } from '../../../engine/sduiContract';
+import { formatCents } from '../../../utils/format';
+
+interface ChartTooltipProps {
+  active?: boolean;
+  payload?: Array<{ payload?: { label: string; amountCents: number } }>;
+}
+
+const TrendTooltip: React.FC<ChartTooltipProps> = ({ active, payload }) => {
+  const item = payload?.[0]?.payload;
+  if (!active || !item) return null;
+  return (
+    <div
+      className="rounded-[10px] bg-[var(--surface)] border border-[var(--border)] px-2.5 py-1.5 text-[12px]"
+      style={{ boxShadow: 'var(--shadow-popover)' }}
+    >
+      <div className="font-medium text-[var(--text-secondary)]">{item.label}</div>
+      <div className="font-mono-num font-bold text-[var(--text-primary)]">
+        {formatCents(item.amountCents)}
+      </div>
+    </div>
+  );
+};
+
+export const MiniTrendCard: React.FC<MiniTrendProps> = ({
+  title,
+  subtitle,
+  points,
+}) => (
+  <motion.div
+    data-sdui-component="mini_trend"
+    initial={{ opacity: 0, y: 8 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: 0.24, ease: 'easeOut' }}
+    className="rounded-[18px] apple-card p-4.5 space-y-2.5"
+  >
+    <div className="flex items-baseline justify-between gap-2">
+      <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">{title}</div>
+      {subtitle && (
+        <div className="text-[11.5px] text-[var(--text-tertiary)] truncate">{subtitle}</div>
+      )}
+    </div>
+
+    <div className="h-[148px] w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart
+          data={points}
+          margin={{
+            top: 6, right: 4, left: 4, bottom: 0,
+          }}
+        >
+          <XAxis
+            dataKey="label"
+            axisLine={false}
+            tickLine={false}
+            tick={{ fontSize: 11.5, fill: 'var(--text-tertiary)' }}
+          />
+          <YAxis hide domain={[0, 'dataMax']} />
+          <Tooltip
+            cursor={{ fill: 'var(--control-bg)', opacity: 0.5 }}
+            content={<TrendTooltip />}
+          />
+          <Bar dataKey="amountCents" radius={[7, 7, 3, 3]} maxBarSize={40}>
+            {points.map((pt) => (
+              <Cell
+                key={pt.month}
+                fill={pt.isCurrent ? 'var(--accent)' : 'var(--border-strong)'}
+              />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  </motion.div>
+);

@@ -6,6 +6,7 @@ import {
   Menu,
   PanelRight,
   Plus,
+  Sparkles,
   Upload,
 } from 'lucide-react';
 import { useBudget } from '../store/BudgetContext';
@@ -25,6 +26,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const {
     state,
     activeView,
+    setActiveView,
     activeAccountId,
     selectedMonth,
     setSelectedMonth,
@@ -106,11 +108,19 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
           </div>
         )}
+
+        {activeView === 'bot' && (
+          <div className="hidden sm:flex items-center gap-2 min-w-0">
+            <h1 className="font-display font-semibold text-[16px] text-[var(--text-primary)] truncate">
+              Bot Mode
+            </h1>
+          </div>
+        )}
       </div>
 
       {/* Center Zone: Apple Capsule Month Switcher */}
       <div className="flex items-center justify-center">
-        {(activeView === 'budget' || activeView === 'cash') && (
+        {(activeView === 'budget' || activeView === 'cash' || activeView === 'bot') && (
           <div
             className="flex items-center bg-[var(--surface)] border border-[var(--border)] rounded-full p-0.5"
             style={{ boxShadow: 'var(--shadow-pill)' }}
@@ -140,6 +150,21 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Right Zone: Refined Pill Actions */}
       <div className="flex items-center justify-end gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => setActiveView(activeView === 'bot' ? 'budget' : 'bot')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[13px] font-medium border apple-transition ${
+            activeView === 'bot'
+              ? 'bg-[var(--accent-soft)] border-[var(--accent)]/40 text-[var(--accent)] font-semibold'
+              : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+          }`}
+          style={{ boxShadow: 'var(--shadow-pill)' }}
+          title="Toggle Generative UI Bot Mode"
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Bot</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setIsSettingsOpen(true)}

@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   Settings,
+  Sparkles,
   Sun,
   Wallet,
   X,
@@ -154,6 +155,29 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
               }`}
             />
             <span>Reports</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="nav-bot-mode"
+            onClick={() => handleNav(() => setActiveView('bot'))}
+            className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-[12px] text-[14px] apple-transition ${
+              activeView === 'bot'
+                ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)] dark:bg-white/[0.08] dark:shadow-none text-[var(--text-primary)] font-semibold'
+                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
+            }`}
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <Sparkles
+                className={`w-[17px] h-[17px] stroke-[1.75] shrink-0 ${
+                  activeView === 'bot' ? 'text-[var(--accent)]' : 'text-[var(--text-tertiary)]'
+                }`}
+              />
+              <span>Bot Mode</span>
+            </span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)]">
+              SDUI
+            </span>
           </button>
 
           <button

@@ -26,6 +26,9 @@ const ReportsView = lazy(() => import('./components/reports/ReportsView').then((
 const PaycheckPlanView = lazy(() => import('./components/paycheck/PaycheckPlanView').then((m) => ({
   default: m.PaycheckPlanView,
 })));
+const BotModeView = lazy(() => import('./components/bot/BotModeView').then((m) => ({
+  default: m.BotModeView,
+})));
 
 const AppShell: React.FC = () => {
   const { activeView, setIsQuickAddOpen } = useBudget();
@@ -67,6 +70,7 @@ const AppShell: React.FC = () => {
           {activeView === 'account' && <AccountRegisterView />}
           {activeView === 'reports' && <ReportsView />}
           {activeView === 'cash' && <PaycheckPlanView />}
+          {activeView === 'bot' && <BotModeView />}
         </Suspense>
       </div>
 
