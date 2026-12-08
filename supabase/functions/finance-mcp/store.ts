@@ -211,6 +211,13 @@ export async function insertTransactionRows(
 
   const res = await supabase.from('transactions').insert(rows);
   if (!res.error) {
+    const bumpRes = await supabase
+      .from('budget_settings')
+      .update({ updated_at: new Date().toISOString() })
+      .eq('owner_id', rows[0].owner_id);
+    if (bumpRes.error) {
+      throw new Error(`Failed to bump budget_settings updated_at: ${bumpRes.error.message}`);
+    }
     return { inserted: true, existing: null };
   }
 

@@ -1,4 +1,4 @@
-import { getBudgetState, getDbStats, saveBudgetState } from './db.mjs';
+import { getBudgetStateWithMeta, getDbStats, saveBudgetState } from './db.mjs';
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
@@ -44,11 +44,15 @@ export function createBudgetApiMiddleware() {
 
     if (urlPath === '/api/budget' && req.method === 'GET') {
       try {
-        const state = await getBudgetState();
-        if (!state) {
-          return sendJson(res, 200, { empty: true, state: null });
+        const result = await getBudgetStateWithMeta();
+        if (!result) {
+          return sendJson(res, 200, { empty: true, state: null, updatedAt: null });
         }
-        return sendJson(res, 200, { empty: false, state });
+        return sendJson(res, 200, {
+          empty: false,
+          state: result.state,
+          updatedAt: result.updatedAt,
+        });
       } catch (err) {
         return sendJson(res, errorStatus(err), { error: String(err?.message || err) });
       }
@@ -60,9 +64,32 @@ export function createBudgetApiMiddleware() {
         if (!body || !Array.isArray(body.accounts) || !Array.isArray(body.transactions)) {
           return sendJson(res, 400, { error: 'Invalid BudgetState payload.' });
         }
-        await saveBudgetState(body);
-        return sendJson(res, 200, { ok: true, ...(await getDbStats()) });
+        const expectedUpdatedAt =
+          typeof req.headers['x-budget-updated-at'] === 'string'
+            ? req.headers['x-budget-updated-at']
+            : undefined;
+        const saved = await saveBudgetState(body, undefined, { expectedUpdatedAt });
+        return sendJson(res, 200, {
+          ok: true,
+          updatedAt: saved.updatedAt,
+          ...(await getDbStats()),
+        });
       } catch (err) {
+        if (err?.code === 'BUDGET_CONFLICT') {
+          let latest = null;
+          try {
+            latest = await getBudgetStateWithMeta();
+          } catch {
+            latest = null;
+          }
+          return sendJson(res, 409, {
+            error: String(err.message),
+            code: 'BUDGET_CONFLICT',
+            serverUpdatedAt: err.serverUpdatedAt ?? latest?.updatedAt ?? null,
+            state: latest?.state ?? null,
+            updatedAt: latest?.updatedAt ?? null,
+          });
+        }
         return sendJson(res, errorStatus(err), { error: String(err?.message || err) });
       }
     }

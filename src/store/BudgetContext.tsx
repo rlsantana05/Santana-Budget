@@ -289,6 +289,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [dbHydrated, setDbHydrated] = useState(false);
   const skipNextSaveRef = useRef(false);
   const autoPostedOnceRef = useRef(false);
+  const lastSyncedUpdatedAtRef = useRef<string | null>(null);
 
   // Hydrate authoritative state from Supabase on initial mount
   useEffect(() => {
@@ -297,9 +298,14 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       try {
         const res = await fetch('/api/budget');
         if (!res.ok) return;
-        const payload = (await res.json()) as { empty?: boolean; state?: BudgetState | null };
+        const payload = (await res.json()) as {
+          empty?: boolean;
+          state?: BudgetState | null;
+          updatedAt?: string | null;
+        };
         if (cancelled) return;
         if (!payload.empty && payload.state && Array.isArray(payload.state.accounts)) {
+          lastSyncedUpdatedAtRef.current = payload.updatedAt ?? null;
           skipNextSaveRef.current = true;
           setState(payload.state);
           try {
@@ -309,11 +315,15 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
         } else {
           // Database is empty: seed Supabase with current initial state
-          await fetch('/api/budget', {
+          const seedRes = await fetch('/api/budget', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(state),
           });
+          if (seedRes.ok) {
+            const seedPayload = (await seedRes.json()) as { updatedAt?: string | null };
+            lastSyncedUpdatedAtRef.current = seedPayload.updatedAt ?? null;
+          }
         }
       } catch {
         // Offline or static preview without API — localStorage remains active
@@ -394,18 +404,51 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return undefined;
     }
 
-    const timer = setTimeout(() => {
-      fetch('/api/budget', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(state),
-      }).catch(() => {
+    const timer = setTimeout(async () => {
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (lastSyncedUpdatedAtRef.current) {
+          headers['X-Budget-Updated-At'] = lastSyncedUpdatedAtRef.current;
+        }
+        const res = await fetch('/api/budget', {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify(state),
+        });
+        if (res.status === 409) {
+          const conflict = (await res.json()) as {
+            state?: BudgetState | null;
+            updatedAt?: string | null;
+          };
+          if (conflict.state && Array.isArray(conflict.state.accounts)) {
+            lastSyncedUpdatedAtRef.current = conflict.updatedAt ?? null;
+            skipNextSaveRef.current = true;
+            setState(conflict.state);
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(conflict.state));
+            } catch {
+              // ignore
+            }
+            pushToast(
+              'Synced newer updates',
+              'Refreshed changes made from another device or agent',
+            );
+          }
+          return;
+        }
+        if (res.ok) {
+          const saved = (await res.json()) as { updatedAt?: string | null };
+          if (saved.updatedAt) {
+            lastSyncedUpdatedAtRef.current = saved.updatedAt;
+          }
+        }
+      } catch {
         // Silent fallback if API unavailable
-      });
+      }
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [state]);
+  }, [state, pushToast]);
 
   // System theme watcher
   useEffect(() => {

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
+import { isStaleExpectedTimestamp } from './concurrency.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, '..');
@@ -229,7 +230,7 @@ function mapScheduledRow(row) {
   return st;
 }
 
-export async function getBudgetState(ownerId = getOwnerId()) {
+export async function getBudgetStateWithMeta(ownerId = getOwnerId()) {
   const supabase = getSupabaseClient();
 
   const [
@@ -243,7 +244,7 @@ export async function getBudgetState(ownerId = getOwnerId()) {
   ] = await Promise.all([
     supabase
       .from('budget_settings')
-      .select('schema_version,budget_name,real_cash,paycheck_plans')
+      .select('schema_version,budget_name,real_cash,paycheck_plans,updated_at')
       .eq('owner_id', ownerId)
       .maybeSingle(),
     supabase
@@ -308,7 +309,15 @@ export async function getBudgetState(ownerId = getOwnerId()) {
     state.paycheckPlans = settings.paycheck_plans;
   }
 
-  return state;
+  return {
+    state,
+    updatedAt: settings?.updated_at ?? null,
+  };
+}
+
+export async function getBudgetState(ownerId = getOwnerId()) {
+  const result = await getBudgetStateWithMeta(ownerId);
+  return result ? result.state : null;
 }
 
 async function upsertChunks(supabase, table, rows, onConflict, label) {
@@ -374,8 +383,24 @@ async function deleteStaleAssignments(supabase, ownerId, assignmentRows) {
   }
 }
 
-async function performSaveBudgetState(state, ownerId) {
+async function performSaveBudgetState(state, ownerId, options = {}) {
   const supabase = getSupabaseClient();
+
+  if (options?.expectedUpdatedAt) {
+    const currentSettingsRes = await supabase
+      .from('budget_settings')
+      .select('updated_at')
+      .eq('owner_id', ownerId)
+      .maybeSingle();
+    const existing = throwIfError(currentSettingsRes, 'budget_settings concurrency check');
+    if (isStaleExpectedTimestamp(existing?.updated_at, options.expectedUpdatedAt)) {
+      const err = new Error('Budget was updated elsewhere since this session last synced.');
+      err.code = 'BUDGET_CONFLICT';
+      err.serverUpdatedAt = existing.updated_at;
+      throw err;
+    }
+  }
+
   const nowIso = new Date().toISOString();
 
   const settingsRow = {
@@ -529,12 +554,14 @@ async function performSaveBudgetState(state, ownerId) {
     ownerId,
     accountRows.map((r) => r.id)
   );
+
+  return { updatedAt: nowIso };
 }
 
 /** Serialize concurrent state writes per owner so autosaves cannot overlap stale deletes. */
-export function saveBudgetState(state, ownerId = getOwnerId()) {
+export function saveBudgetState(state, ownerId = getOwnerId(), options = {}) {
   const prev = writeQueues.get(ownerId) || Promise.resolve();
-  const next = prev.catch(() => undefined).then(() => performSaveBudgetState(state, ownerId));
+  const next = prev.catch(() => undefined).then(() => performSaveBudgetState(state, ownerId, options));
   writeQueues.set(ownerId, next);
   return next;
 }
