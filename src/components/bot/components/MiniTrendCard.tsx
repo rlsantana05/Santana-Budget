@@ -33,54 +33,84 @@ const TrendTooltip: React.FC<ChartTooltipProps> = ({ active, payload }) => {
   );
 };
 
-export const MiniTrendCard: React.FC<MiniTrendProps> = ({
+interface MiniTrendCardViewProps extends MiniTrendProps {
+  onSelectMonth?: (month: string, categoryId?: string, categoryName?: string) => void;
+}
+
+export const MiniTrendCard: React.FC<MiniTrendCardViewProps> = ({
   title,
   subtitle,
+  categoryId,
+  categoryName,
   points,
-}) => (
-  <motion.div
-    data-sdui-component="mini_trend"
-    initial={{ opacity: 0, y: 8 }}
-    animate={{ opacity: 1, y: 0 }}
-    transition={{ duration: 0.24, ease: 'easeOut' }}
-    className="rounded-[18px] apple-card p-4.5 space-y-2.5"
-  >
-    <div className="flex items-baseline justify-between gap-2">
-      <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">{title}</div>
-      {subtitle && (
-        <div className="text-[11.5px] text-[var(--text-tertiary)] truncate">{subtitle}</div>
-      )}
-    </div>
+  onSelectMonth,
+}) => {
+  const hint = onSelectMonth ? 'Click bar to drill in' : null;
+  let rightLabel = subtitle ?? '';
+  if (subtitle && hint) {
+    rightLabel = `${subtitle} · ${hint}`;
+  } else if (!subtitle && hint) {
+    rightLabel = hint;
+  }
 
-    <div className="h-[148px] w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={points}
-          margin={{
-            top: 6, right: 4, left: 4, bottom: 0,
-          }}
-        >
-          <XAxis
-            dataKey="label"
-            axisLine={false}
-            tickLine={false}
-            tick={{ fontSize: 11.5, fill: 'var(--text-tertiary)' }}
-          />
-          <YAxis hide domain={[0, 'dataMax']} />
-          <Tooltip
-            cursor={{ fill: 'var(--control-bg)', opacity: 0.5 }}
-            content={<TrendTooltip />}
-          />
-          <Bar dataKey="amountCents" radius={[7, 7, 3, 3]} maxBarSize={40}>
-            {points.map((pt) => (
-              <Cell
-                key={pt.month}
-                fill={pt.isCurrent ? 'var(--accent)' : 'var(--border-strong)'}
-              />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  </motion.div>
-);
+  return (
+    <motion.div
+      data-sdui-component="mini_trend"
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: 'easeOut' }}
+      className="rounded-[18px] apple-card p-4.5 space-y-2.5"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">{title}</div>
+        {rightLabel && (
+          <div className="text-[11.5px] text-[var(--text-tertiary)] truncate">{rightLabel}</div>
+        )}
+      </div>
+
+      <div className="h-[148px] w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={points}
+            margin={{
+              top: 6, right: 4, left: 4, bottom: 0,
+            }}
+          >
+            <XAxis
+              dataKey="label"
+              axisLine={false}
+              tickLine={false}
+              tick={{ fontSize: 11.5, fill: 'var(--text-tertiary)' }}
+            />
+            <YAxis hide domain={[0, 'dataMax']} />
+            <Tooltip
+              cursor={{ fill: 'var(--control-bg)', opacity: 0.5 }}
+              content={<TrendTooltip />}
+            />
+            <Bar
+              dataKey="amountCents"
+              radius={[7, 7, 3, 3]}
+              maxBarSize={40}
+              className={onSelectMonth ? 'cursor-pointer' : undefined}
+              onClick={(entry) => {
+                if (!onSelectMonth) return;
+                const barEntry = entry as { month?: string; payload?: { month?: string } };
+                const clickedMonth = barEntry?.payload?.month ?? barEntry?.month;
+                if (clickedMonth) {
+                  onSelectMonth(clickedMonth, categoryId, categoryName);
+                }
+              }}
+            >
+              {points.map((pt) => (
+                <Cell
+                  key={pt.month}
+                  fill={pt.isCurrent ? 'var(--accent)' : 'var(--border-strong)'}
+                />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </motion.div>
+  );
+};

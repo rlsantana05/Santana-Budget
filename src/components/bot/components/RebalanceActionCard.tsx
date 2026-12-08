@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Check, CheckCircle2 } from 'lucide-react';
 import type { RebalanceActionProps } from '../../../engine/sduiContract';
@@ -15,6 +15,7 @@ export const RebalanceActionCard: React.FC<RebalanceActionCardViewProps> = ({
   ...props
 }) => {
   const {
+    id,
     fromName,
     toName,
     amountCents,
@@ -24,6 +25,17 @@ export const RebalanceActionCard: React.FC<RebalanceActionCardViewProps> = ({
     toAfterCents,
     rationale,
   } = props;
+
+  const [draftAmountCents, setDraftAmountCents] = useState(amountCents);
+
+  useEffect(() => {
+    setDraftAmountCents(amountCents);
+  }, [id, amountCents]);
+
+  const maxTransfer = Math.max(amountCents, fromBeforeCents);
+  const liveAmountCents = approved ? amountCents : draftAmountCents;
+  const liveFromAfter = approved ? fromAfterCents : fromBeforeCents - draftAmountCents;
+  const liveToAfter = approved ? toAfterCents : toBeforeCents + draftAmountCents;
 
   return (
     <motion.div
@@ -38,7 +50,7 @@ export const RebalanceActionCard: React.FC<RebalanceActionCardViewProps> = ({
           Envelope Transfer
         </span>
         <span className="font-mono-num text-[14px] font-bold text-[var(--accent)]">
-          {formatCents(amountCents)}
+          {formatCents(liveAmountCents)}
         </span>
       </div>
 
@@ -52,7 +64,7 @@ export const RebalanceActionCard: React.FC<RebalanceActionCardViewProps> = ({
             {formatCents(fromBeforeCents)}
             {' -> '}
             <span className="font-semibold text-[var(--text-primary)]">
-              {formatCents(fromAfterCents)}
+              {formatCents(liveFromAfter)}
             </span>
           </div>
         </div>
@@ -70,11 +82,34 @@ export const RebalanceActionCard: React.FC<RebalanceActionCardViewProps> = ({
             {formatCents(toBeforeCents)}
             {' -> '}
             <span className="font-semibold text-[var(--positive)]">
-              {formatCents(toAfterCents)}
+              {formatCents(liveToAfter)}
             </span>
           </div>
         </div>
       </div>
+
+      {!approved && maxTransfer > 500 && (
+        <div className="space-y-1 pt-0.5">
+          <div className="flex items-center justify-between text-[11px] text-[var(--text-tertiary)]">
+            <span>Adjust transfer amount</span>
+            <span className="font-mono-num">
+              {formatCents(500)}
+              {' – '}
+              {formatCents(maxTransfer)}
+            </span>
+          </div>
+          <input
+            type="range"
+            min={500}
+            max={maxTransfer}
+            step={500}
+            value={Math.min(maxTransfer, Math.max(500, draftAmountCents))}
+            onChange={(e) => setDraftAmountCents(Number(e.target.value))}
+            aria-label="Adjust transfer amount"
+            className="w-full accent-[var(--accent)] cursor-pointer h-1.5"
+          />
+        </div>
+      )}
 
       <p className="text-[12px] text-[var(--text-secondary)] leading-snug">
         {rationale}
@@ -89,7 +124,12 @@ export const RebalanceActionCard: React.FC<RebalanceActionCardViewProps> = ({
         ) : (
           <button
             type="button"
-            onClick={() => onApprove?.(props)}
+            onClick={() => onApprove?.({
+              ...props,
+              amountCents: liveAmountCents,
+              fromAfterCents: liveFromAfter,
+              toAfterCents: liveToAfter,
+            })}
             className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[12.5px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:scale-[0.98] apple-transition"
           >
             <Check className="w-3.5 h-3.5" />

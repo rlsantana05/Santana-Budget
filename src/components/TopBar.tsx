@@ -205,7 +205,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={() => openAddTransaction(
               activeView === 'account' && activeAccountId !== 'all' ? activeAccountId : undefined,
             )}
-            className="hidden lg:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:scale-[0.98] apple-transition"
+            className="hidden lg:flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-[13px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:scale-[0.98] apple-transition"
             style={{ boxShadow: '0 2px 8px rgba(0, 122, 255, 0.28)' }}
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
