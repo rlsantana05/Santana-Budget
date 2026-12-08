@@ -5,7 +5,9 @@ import {
   validateAndSanitizeBlock,
 } from '../src/engine/sduiContract.ts';
 import {
+  buildMonthDrilldownBlocks,
   emitDeterministicScript,
+  executeSduiTool,
   routePromptDeterministically,
 } from '../src/engine/sduiTools.ts';
 import type { BudgetState } from '../src/types/budget.ts';
@@ -182,20 +184,23 @@ test('validateAndSanitizeBlock degrades invalid or unknown UI blocks to text saf
   assert.equal(completelyBad.type, 'text');
 });
 
-test('all 4 deterministic scripts pass schema validation in <150ms and cover all 5 SDUI components', () => {
+test('all 6 deterministic scripts pass schema validation in <150ms and cover all 6 SDUI components', () => {
   const state = makeBotTestState();
   const seenComponents = new Set<string>();
 
   for (const scriptId of [
+    'morning_pulse',
     'monthly_summary',
     'check_dining',
     'flag_subscriptions',
     'rebalance_plan',
+    'what_if_sim',
   ] as const) {
     const res = emitDeterministicScript(scriptId, state, '2026-12', '2026-12-07');
     assert.equal(SduiResponseSchema.safeParse(res).success, true, `Schema failed for ${scriptId}`);
     assert.equal(res.source, 'deterministic');
     assert.ok(res.latencyMs < 150, `Expected <150ms for ${scriptId}, got ${res.latencyMs}ms`);
+    assert.ok(Array.isArray(res.followUps) && res.followUps.length > 0, `Missing followUps for ${scriptId}`);
     for (const block of res.blocks) {
       if (block.type === 'ui') seenComponents.add(block.component);
     }
@@ -207,9 +212,40 @@ test('all 4 deterministic scripts pass schema validation in <150ms and cover all
     'mini_trend',
     'tx_slice',
     'rebalance_action',
+    'what_if_sim',
   ]) {
     assert.ok(seenComponents.has(expected), `Missing SDUI component coverage for ${expected}`);
   }
+});
+
+test('what_if_sim fallback validation, prompt amount parsing, and executeSduiTool work cleanly', () => {
+  const invalidWhatIf = validateAndSanitizeBlock({
+    type: 'ui',
+    component: 'what_if_sim',
+    version: 1,
+    props: { scenarioLabel: 'Bad payload' },
+  });
+  assert.equal(invalidWhatIf.type, 'text');
+
+  const state = makeBotTestState();
+  const promptRes = routePromptDeterministically('What if I spend $400 on a weekend trip?', state, '2026-12', '2026-12-07');
+  assert.equal(SduiResponseSchema.safeParse(promptRes).success, true);
+  const simBlock = promptRes.blocks.find((b) => b.type === 'ui' && b.component === 'what_if_sim');
+  assert.ok(simBlock && simBlock.type === 'ui' && simBlock.component === 'what_if_sim');
+  assert.equal(simBlock.props.defaultAmountCents, 40000);
+
+  const toolResult = executeSduiTool('simulate_what_if', { amountCents: 25000, scenarioLabel: 'Concert' }, state, '2026-12', '2026-12-07');
+  assert.ok(Array.isArray(toolResult.suggestedBlocks));
+  assert.ok(Array.isArray(toolResult.followUps));
+});
+
+test('buildMonthDrilldownBlocks returns validated kpi_delta and tx_slice for a past month', () => {
+  const state = makeBotTestState();
+  const drill = buildMonthDrilldownBlocks(state, '2026-11', '2026-12-07');
+  assert.equal(SduiResponseSchema.safeParse(drill).success, true);
+  assert.ok(drill.blocks.some((b) => b.type === 'ui' && b.component === 'kpi_delta'));
+  assert.ok(drill.blocks.some((b) => b.type === 'ui' && b.component === 'tx_slice'));
+  assert.ok(Array.isArray(drill.followUps) && drill.followUps.length > 0);
 });
 
 test('routePromptDeterministically handles open-ended prompts cleanly', () => {

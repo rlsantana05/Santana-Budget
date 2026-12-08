@@ -47,13 +47,46 @@ const OPENAI_TOOLS = [
       parameters: { type: 'object', properties: {} },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'get_morning_pulse',
+      description: 'Compute proactive daily briefing with checking runway low point, urgent envelope, and optional rebalance or trend.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'simulate_what_if',
+      description: 'Simulate the paycheck runway and category impact of an extra one-time spend amount in integer cents.',
+      parameters: {
+        type: 'object',
+        properties: {
+          amountCents: {
+            type: 'integer',
+            description: 'Planned extra spend in integer cents (e.g. 40000 for $400).',
+          },
+          scenarioLabel: {
+            type: 'string',
+            description: 'Short label for the scenario, e.g. "Weekend trip" or "Car repair".',
+          },
+          categoryQuery: {
+            type: 'string',
+            description: 'Optional budget category name such as "Dining" or "Vacation".',
+          },
+        },
+        required: ['amountCents'],
+      },
+    },
+  },
 ];
 
 const SYSTEM_PROMPT = [
   'You are the Santana Budget SDUI Intent & Data Router.',
   'Never calculate totals, balances, or percentages yourself. Always call one of the provided tools first to get verified data and pre-validated suggestedBlocks.',
   'Respond with ONLY a valid JSON object of the form {"blocks": [...]} containing 1 short narrative text block ({type:"text",content:"..."}) and 1-2 UI blocks copied from the tool output (never alter any numeric props).',
-  'Allowed UI block components (version: 1): kpi_delta, envelope_bar, mini_trend, tx_slice, rebalance_action.',
+  'Allowed UI block components (version: 1): kpi_delta, envelope_bar, mini_trend, tx_slice, rebalance_action, what_if_sim.',
 ].join('\n');
 
 export function getBotConfig() {
@@ -143,6 +176,7 @@ export async function handleBotChatRequest(body) {
   ];
 
   try {
+    let latestFollowUps;
     for (let round = 0; round < 3; round += 1) {
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -183,6 +217,9 @@ export async function handleBotChatRequest(body) {
             parsedArgs = {};
           }
           const toolResult = executeSduiTool(fnName, parsedArgs, state, selectedMonth, asOfDate);
+          if (Array.isArray(toolResult?.followUps)) {
+            latestFollowUps = toolResult.followUps;
+          }
           messages.push({
             role: 'tool',
             tool_call_id: tc.id,
@@ -199,6 +236,7 @@ export async function handleBotChatRequest(body) {
           source: 'llm',
           model: cfg.model,
           latencyMs: Math.max(1, Date.now() - startedAt),
+          followUps: latestFollowUps,
         };
       }
       break;
