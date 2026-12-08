@@ -1,4 +1,5 @@
 import { getBudgetStateWithMeta, getDbStats, saveBudgetState } from './db.mjs';
+import { getBotConfig, handleBotChatRequest } from './botOrchestrator.mjs';
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
@@ -91,6 +92,24 @@ export function createBudgetApiMiddleware() {
           });
         }
         return sendJson(res, errorStatus(err), { error: String(err?.message || err) });
+      }
+    }
+
+    if (urlPath === '/api/bot/status' && req.method === 'GET') {
+      const cfg = getBotConfig();
+      return sendJson(res, 200, {
+        llmConfigured: cfg.llmConfigured,
+        model: cfg.llmConfigured ? cfg.model : null,
+      });
+    }
+
+    if (urlPath === '/api/bot/chat' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const result = await handleBotChatRequest(body);
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 500, { error: String(err?.message || err) });
       }
     }
 
