@@ -1,7 +1,8 @@
 import type { RealCashState } from '../engine/realCash.ts';
 import type { PaycheckPlanMonth, PlannedBudgetItem } from '../engine/paycheckPlanEngine.ts';
+import type { HouseholdMemory } from '../engine/insightsEngine.ts';
 
-export type { PaycheckPlanMonth, PlannedBudgetItem };
+export type { HouseholdMemory, PaycheckPlanMonth, PlannedBudgetItem };
 
 export type AccountType = 'checking' | 'savings' | 'cash' | 'credit';
 
@@ -112,6 +113,8 @@ export interface BudgetState {
   realCash?: RealCashState;
   /** Paycheck planning per-month cash-calendar maps. */
   paycheckPlans?: Record<string, PaycheckPlanMonth>;
+  /** Household CFO learned preferences and dismissed proposals. */
+  householdMemory?: HouseholdMemory;
 }
 
 export type ThemeMode = 'system' | 'light' | 'dark';

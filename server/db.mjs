@@ -244,7 +244,7 @@ export async function getBudgetStateWithMeta(ownerId = getOwnerId()) {
   ] = await Promise.all([
     supabase
       .from('budget_settings')
-      .select('schema_version,budget_name,real_cash,paycheck_plans,updated_at')
+      .select('schema_version,budget_name,real_cash,paycheck_plans,household_memory,updated_at')
       .eq('owner_id', ownerId)
       .maybeSingle(),
     supabase
@@ -307,6 +307,9 @@ export async function getBudgetStateWithMeta(ownerId = getOwnerId()) {
   }
   if (settings?.paycheck_plans !== null && settings?.paycheck_plans !== undefined) {
     state.paycheckPlans = settings.paycheck_plans;
+  }
+  if (settings?.household_memory !== null && settings?.household_memory !== undefined) {
+    state.householdMemory = settings.household_memory;
   }
 
   return {
@@ -409,6 +412,7 @@ async function performSaveBudgetState(state, ownerId, options = {}) {
     budget_name: state.budgetName ?? 'Santana Budget',
     real_cash: state.realCash ?? null,
     paycheck_plans: state.paycheckPlans ?? null,
+    household_memory: state.householdMemory ?? null,
     updated_at: nowIso,
   };
 
