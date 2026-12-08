@@ -21,6 +21,7 @@ import type {
 import { computeAccountBalances, computeAllMonths } from '../engine/budgetEngine';
 import { advanceScheduleDate } from '../engine/cashFlowEngine';
 import { seedPaycheckPlanMonth } from '../engine/paycheckPlanEngine';
+import { resolveHouseholdMemory, type HouseholdProposal } from '../engine/insightsEngine';
 import { applySaveTransaction, type SaveTransactionInput } from '../engine/transactionMutations';
 import { createBlankBudgetState, createSeedBudgetState, CURRENT_SCHEMA_VERSION } from '../data/seedData';
 import {
@@ -211,6 +212,11 @@ interface BudgetContextValue {
   startFreshBlank: () => void;
   importBudgetJson: (raw: string) => { ok: boolean; error?: string };
   exportBudgetJson: () => string;
+  // Household CFO & Memory
+  toggleProtectedCategory: (categoryId: string) => void;
+  dismissProposal: (signature: string, detail?: string) => void;
+  resetDismissedProposals: () => void;
+  approveProposal: (proposal: HouseholdProposal) => void;
   // Toasts
   toasts: ToastItem[];
   dismissToast: (id: string) => void;
@@ -1736,6 +1742,125 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [pushToast],
   );
 
+  const toggleProtectedCategory = useCallback(
+    (categoryId: string) => {
+      const catName = state.categories.find((c) => c.id === categoryId)?.name ?? 'Category';
+      const currentlyProtected = resolveHouseholdMemory(state).protectedCategoryIds.includes(categoryId);
+      setState((prev) => {
+        const memory = resolveHouseholdMemory(prev);
+        const isProtected = memory.protectedCategoryIds.includes(categoryId);
+        const nextProtected = isProtected
+          ? memory.protectedCategoryIds.filter((id) => id !== categoryId)
+          : [...memory.protectedCategoryIds, categoryId];
+        return {
+          ...prev,
+          householdMemory: {
+            ...memory,
+            protectedCategoryIds: nextProtected,
+          },
+        };
+      });
+      pushToast(
+        currentlyProtected ? `Unprotected ${catName}` : `Protected ${catName}`,
+        currentlyProtected
+          ? 'Household CFO can suggest trimming this category if needed'
+          : 'Household CFO will never suggest pulling from this category',
+      );
+    },
+    [state, pushToast],
+  );
+
+  const dismissProposal = useCallback(
+    (signature: string, detail?: string) => {
+      const today = getTodayISO();
+      setState((prev) => {
+        const memory = resolveHouseholdMemory(prev);
+        return {
+          ...prev,
+          householdMemory: {
+            ...memory,
+            dismissedProposalSignatures: {
+              ...memory.dismissedProposalSignatures,
+              [signature]: today,
+            },
+          },
+        };
+      });
+      pushToast('Suggestion dismissed', detail);
+    },
+    [pushToast],
+  );
+
+  const resetDismissedProposals = useCallback(() => {
+    setState((prev) => {
+      const memory = resolveHouseholdMemory(prev);
+      return {
+        ...prev,
+        householdMemory: {
+          ...memory,
+          dismissedProposalSignatures: {},
+        },
+      };
+    });
+    pushToast('Restored dismissed suggestions');
+  }, [pushToast]);
+
+  const approveProposal = useCallback(
+    (proposal: HouseholdProposal) => {
+      const { action } = proposal;
+      if (action.type === 'move_money') {
+        moveMoney(action.month, action.fromId, action.toId, action.amountCents);
+      } else if (action.type === 'assign_rta') {
+        setState((prev) => {
+          const monthMap = { ...(prev.assignments[action.month] ?? {}) };
+          monthMap[action.categoryId] = (monthMap[action.categoryId] ?? 0) + action.amountCents;
+          return {
+            ...prev,
+            assignments: {
+              ...prev.assignments,
+              [action.month]: monthMap,
+            },
+          };
+        });
+        const catName = state.categories.find((c) => c.id === action.categoryId)?.name ?? 'Category';
+        pushToast(`Assigned ${formatCents(action.amountCents)} to ${catName}`, 'Applied by Household CFO');
+      } else if (action.type === 'create_schedule') {
+        saveScheduledTransaction({
+          accountId: action.accountId,
+          payee: action.payee,
+          categoryId: action.categoryId,
+          memo: 'Added by Household CFO',
+          amount: -Math.abs(action.amountCents),
+          frequency: action.frequency,
+          nextDate: action.nextDate,
+          autoPost: false,
+          paused: false,
+        });
+      }
+
+      const today = getTodayISO();
+      setState((prev) => {
+        const memory = resolveHouseholdMemory(prev);
+        return {
+          ...prev,
+          householdMemory: {
+            ...memory,
+            approvedProposalCount: memory.approvedProposalCount + 1,
+            ...(action.type === 'acknowledge'
+              ? {
+                dismissedProposalSignatures: {
+                  ...memory.dismissedProposalSignatures,
+                  [proposal.signature]: today,
+                },
+              }
+              : {}),
+          },
+        };
+      });
+    },
+    [moveMoney, saveScheduledTransaction, state.categories, pushToast],
+  );
+
   const value = useMemo<BudgetContextValue>(() => ({
     state,
     allMonths,
@@ -1819,6 +1944,10 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     startFreshBlank,
     importBudgetJson,
     exportBudgetJson,
+    toggleProtectedCategory,
+    dismissProposal,
+    resetDismissedProposals,
+    approveProposal,
     toasts,
     dismissToast,
   }), [
@@ -1892,6 +2021,10 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     startFreshBlank,
     importBudgetJson,
     exportBudgetJson,
+    toggleProtectedCategory,
+    dismissProposal,
+    resetDismissedProposals,
+    approveProposal,
     toasts,
     dismissToast,
   ]);

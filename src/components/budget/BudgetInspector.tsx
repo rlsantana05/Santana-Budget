@@ -25,6 +25,7 @@ import {
 } from '../../engine/budgetEngine';
 import type { CategoryTier, TargetType } from '../../types/budget';
 import { HouseholdPulseCard } from './HouseholdPulseCard';
+import { HouseholdCfoCard } from './HouseholdCfoCard';
 import {
   addMonths,
   evaluateCurrencyExpression,
@@ -230,6 +231,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
     return (
       <aside className="w-full xl:w-[336px] shrink-0 space-y-4">
         <HouseholdPulseCard />
+        <HouseholdCfoCard />
 
         {/* Card 1: Monthly Summary — Clean whitespace + 1px dividers, no progress bars */}
         <div className="rounded-[20px] apple-card p-5 space-y-4">

@@ -39,6 +39,7 @@ import {
 import { getCategoryVisual } from '../../utils/categoryVisuals';
 import { BudgetInspector } from './BudgetInspector';
 import { HouseholdPulseCard } from './HouseholdPulseCard';
+import { HouseholdCfoCard } from './HouseholdCfoCard';
 import { IncomeCard } from './IncomeCard';
 import { MoveMoneyModal } from './MoveMoneyModal';
 import { PaydayRitualDialog } from './PaydayRitualDialog';
@@ -342,9 +343,10 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
               </button>
             )}
 
-            {/* Household Pulse visible directly on < xl screens (desktop xl shows it in BudgetInspector) */}
-            <div className="xl:hidden">
+            {/* Household Pulse & CFO visible directly on < xl screens (desktop xl shows them in BudgetInspector) */}
+            <div className="xl:hidden space-y-4">
               <HouseholdPulseCard />
+              <HouseholdCfoCard />
             </div>
 
             {/* Apple Segmented Filter Bar + Add Group */}
