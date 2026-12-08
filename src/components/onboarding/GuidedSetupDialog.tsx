@@ -28,6 +28,7 @@ import {
   getCurrentMonthKey,
   getTodayISO,
 } from '../../utils/format';
+import { DatePickerField } from '../ui/DatePickerField';
 
 interface PaycheckDraft {
   id: string;
@@ -477,14 +478,12 @@ const GuidedSetupInner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                         )))}
                         className="px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] font-mono-num text-[12.5px]"
                       />
-                      <input
-                        type="date"
-                        aria-label={`${p.name} next payday`}
+                      <DatePickerField
                         value={p.nextDate}
-                        onChange={(e) => setPaychecks((prev) => prev.map((x) => (
-                          x.id === p.id ? { ...x, nextDate: e.target.value } : x
+                        onChange={(nextDate) => setPaychecks((prev) => prev.map((x) => (
+                          x.id === p.id ? { ...x, nextDate } : x
                         )))}
-                        className="px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[12.5px]"
+                        ariaLabel={`${p.name} next payday`}
                       />
                     </div>
                   )}

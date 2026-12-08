@@ -28,7 +28,34 @@ module.exports = {
     'react/require-default-props': 'off',
     // Relax legacy 2016 Airbnb stylistic rules that clash with modern TS / Tailwind
     'max-len': 'off',
-    'no-restricted-syntax': 'off',
+    'no-restricted-syntax': [
+      'error',
+      {
+        selector: 'JSXAttribute[name.name="role"][value.value=/^(dialog|alertdialog|listbox|menu|slider)$/]',
+        message: 'Do not hand-roll interactive ARIA dialog/menu/listbox/slider roles. Use AppDialog (src/components/ui/AppDialog.tsx), ConfirmDialog (src/components/ConfirmDialog.tsx), or the matching @ui-sdk/react/<component> entry.',
+      },
+      {
+        selector: 'JSXOpeningElement[name.name="input"]:has(JSXAttribute[name.name="type"][value.value="date"])',
+        message: 'Use DatePickerField from src/components/ui/DatePickerField.tsx instead of raw <input type="date">.',
+      },
+    ],
+    'no-restricted-imports': [
+      'error',
+      {
+        paths: [
+          {
+            name: '@ui-sdk/react',
+            message: 'Import components from their entry path (e.g. "@ui-sdk/react/dialog"), not the "@ui-sdk/react" root.',
+          },
+        ],
+        patterns: [
+          {
+            group: ['@ui-sdk/core/internal/*'],
+            message: 'Never import "@ui-sdk/core/internal/*". Use public "@ui-sdk/react/<component>" or "@ui-sdk/core/<primitive>" entries.',
+          },
+        ],
+      },
+    ],
     'no-continue': 'off',
     'no-plusplus': 'off',
     'import/prefer-default-export': 'off',
@@ -36,10 +63,10 @@ module.exports = {
     '@typescript-eslint/no-use-before-define': ['error', { functions: false, classes: true, variables: false }],
     // Allow autoFocus on intentional inline editors & modal first-inputs
     'jsx-a11y/no-autofocus': 'off',
-    // Accept either htmlFor or nested control inside <label>, including custom MoneyInput
+    // Accept either htmlFor or nested control inside <label>, including custom MoneyInput and DatePickerField
     'jsx-a11y/label-has-associated-control': [
       'error',
-      { assert: 'either', controlComponents: ['MoneyInput'] },
+      { assert: 'either', controlComponents: ['MoneyInput', 'DatePickerField'] },
     ],
   },
   ignorePatterns: ['dist/', 'node_modules/', 'server/', 'tests/', 'vite.config.ts'],

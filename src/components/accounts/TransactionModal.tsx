@@ -11,6 +11,8 @@ import {
   generateId,
   getTodayISO,
 } from '../../utils/format';
+import { AppDialog, DialogClose, DialogTitle } from '../ui/AppDialog';
+import { DatePickerField } from '../ui/DatePickerField';
 
 type TxMode = 'standard' | 'transfer' | 'split';
 
@@ -32,21 +34,30 @@ export const TransactionModal: React.FC = () => {
     deleteTransaction,
   } = useBudget();
 
-  if (!isAddTxOpen) return null;
-
   return (
-    <TransactionModalInner
-      key={editingTx?.id ?? `new_${defaultTxAccountId ?? 'any'}`}
-      editingTx={editingTx}
-      defaultTxAccountId={defaultTxAccountId}
-      accounts={state.accounts}
-      categoryGroups={state.categoryGroups}
-      categories={state.categories}
-      transactions={state.transactions}
-      onClose={closeTxModal}
-      onSave={saveTransaction}
-      onDelete={deleteTransaction}
-    />
+    <AppDialog
+      open={isAddTxOpen}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) closeTxModal();
+      }}
+      maxWidthClass="sm:max-w-lg"
+      contentClassName=""
+    >
+      {isAddTxOpen && (
+        <TransactionModalInner
+          key={editingTx?.id ?? `new_${defaultTxAccountId ?? 'any'}`}
+          editingTx={editingTx}
+          defaultTxAccountId={defaultTxAccountId}
+          accounts={state.accounts}
+          categoryGroups={state.categoryGroups}
+          categories={state.categories}
+          transactions={state.transactions}
+          onClose={closeTxModal}
+          onSave={saveTransaction}
+          onDelete={deleteTransaction}
+        />
+      )}
+    </AppDialog>
   );
 };
 
@@ -285,131 +296,115 @@ const TransactionModalInner: React.FC<InnerProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <button
-        type="button"
-        aria-label="Close transaction dialog"
-        className="fixed inset-0 bg-black/30 dark:bg-black/60 backdrop-blur-md cursor-default"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={editingTx ? 'Edit Transaction' : 'New Transaction'}
-        className="relative z-10 w-full max-w-lg max-h-[88dvh] flex flex-col overflow-hidden rounded-t-[26px] sm:rounded-[22px] bg-[var(--surface)] border-t sm:border border-[var(--border)] animate-sheet"
-        style={{ boxShadow: 'var(--shadow-sheet)' }}
-      >
-        <div className="px-5 sm:px-6 pt-3 sm:pt-5 pb-3 shrink-0">
-          <div className="sm:hidden w-9 h-1 rounded-full bg-[var(--border-strong)] mx-auto mb-3.5" />
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display font-semibold text-[17px] text-[var(--text-primary)]">
-              {editingTx ? 'Edit Transaction' : 'New Transaction'}
-            </h2>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-full text-[var(--text-secondary)] hover:bg-[var(--control-bg)] apple-transition"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Mode Segmented Control */}
-          <div className="grid grid-cols-3 p-[3px] rounded-[11px] bg-[var(--control-bg)]">
-            {[
-              { id: 'standard' as TxMode, label: 'Standard', icon: <Receipt className="w-3.5 h-3.5" /> },
-              { id: 'transfer' as TxMode, label: 'Transfer', icon: <ArrowLeftRight className="w-3.5 h-3.5" /> },
-              { id: 'split' as TxMode, label: 'Split', icon: <GitBranch className="w-3.5 h-3.5" /> },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setMode(tab.id);
-                  setError('');
-                }}
-                className={`flex items-center justify-center gap-1.5 py-1.5 rounded-[8.5px] text-[12.5px] font-medium apple-transition ${
-                  mode === tab.id
-                    ? 'apple-pill-active text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            ))}
-          </div>
+    <>
+      <div className="px-5 sm:px-6 pt-3 sm:pt-5 pb-3 shrink-0">
+        <div className="sm:hidden w-9 h-1 rounded-full bg-[var(--border-strong)] mx-auto mb-3.5" />
+        <div className="flex items-center justify-between mb-4">
+          <DialogTitle className="font-display font-semibold text-[17px] text-[var(--text-primary)]">
+            {editingTx ? 'Edit Transaction' : 'New Transaction'}
+          </DialogTitle>
+          <DialogClose
+            className="p-2 rounded-full text-[var(--text-secondary)] hover:bg-[var(--control-bg)] apple-transition"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </DialogClose>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
-          <div className="flex-1 overflow-y-auto px-5 sm:px-6 pb-4 space-y-3.5">
-            {/* Account(s) & Date */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor="tx-account"
-                  className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
-                >
-                  {mode === 'transfer' ? 'From Account' : 'Account'}
-                </label>
-                <select
-                  id="tx-account"
-                  value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--canvas)] border border-[var(--border-strong)] text-[13px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
-                >
-                  {accounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+        {/* Mode Segmented Control */}
+        <div className="grid grid-cols-3 p-[3px] rounded-[11px] bg-[var(--control-bg)]">
+          {[
+            { id: 'standard' as TxMode, label: 'Standard', icon: <Receipt className="w-3.5 h-3.5" /> },
+            { id: 'transfer' as TxMode, label: 'Transfer', icon: <ArrowLeftRight className="w-3.5 h-3.5" /> },
+            { id: 'split' as TxMode, label: 'Split', icon: <GitBranch className="w-3.5 h-3.5" /> },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setMode(tab.id);
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-1.5 py-1.5 rounded-[8.5px] text-[12.5px] font-medium apple-transition ${
+                mode === tab.id
+                  ? 'apple-pill-active text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
-              {mode === 'transfer' ? (
-                <div>
-                  <label
-                    htmlFor="tx-transfer-to"
-                    className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
-                  >
-                    To Account
-                  </label>
-                  <select
-                    id="tx-transfer-to"
-                    value={transferToAccountId}
-                    onChange={(e) => setTransferToAccountId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-[var(--canvas)] border border-[var(--border-strong)] text-[13px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
-                  >
-                    {accounts
-                      .filter((a) => a.id !== accountId)
-                      .map((acc) => (
-                        <option key={acc.id} value={acc.id}>
-                          {acc.name}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              ) : (
-                <div>
-                  <label
-                    htmlFor="tx-date"
-                    className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
-                  >
-                    Date
-                  </label>
-                  <input
-                    id="tx-date"
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-[var(--canvas)] border border-[var(--border-strong)] text-[13px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
-                  />
-                </div>
-              )}
+      <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 overflow-y-auto px-5 sm:px-6 pb-4 space-y-3.5">
+          {/* Account(s) & Date */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="tx-account"
+                className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
+              >
+                {mode === 'transfer' ? 'From Account' : 'Account'}
+              </label>
+              <select
+                id="tx-account"
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-[var(--canvas)] border border-[var(--border-strong)] text-[13px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+              >
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {mode === 'transfer' && (
+            {mode === 'transfer' ? (
+              <div>
+                <label
+                  htmlFor="tx-transfer-to"
+                  className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
+                >
+                  To Account
+                </label>
+                <select
+                  id="tx-transfer-to"
+                  value={transferToAccountId}
+                  onChange={(e) => setTransferToAccountId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-[var(--canvas)] border border-[var(--border-strong)] text-[13px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+                >
+                  {accounts
+                    .filter((a) => a.id !== accountId)
+                    .map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label
+                  htmlFor="tx-date"
+                  className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
+                >
+                  Date
+                </label>
+                <DatePickerField
+                  id="tx-date"
+                  value={date}
+                  onChange={setDate}
+                  ariaLabel="Date"
+                />
+              </div>
+            )}
+          </div>
+
+          {mode === 'transfer' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label
@@ -418,12 +413,11 @@ const TransactionModalInner: React.FC<InnerProps> = ({
                 >
                   Date
                 </label>
-                <input
+                <DatePickerField
                   id="tx-transfer-date"
-                  type="date"
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--canvas)] border border-[var(--border-strong)] text-[13px] text-[var(--text-primary)]"
+                  onChange={setDate}
+                  ariaLabel="Date"
                 />
               </div>
               <div>
@@ -448,10 +442,10 @@ const TransactionModalInner: React.FC<InnerProps> = ({
                 </div>
               </div>
             </div>
-            )}
+          )}
 
-            {/* Amount & Outflow/Inflow for Standard and Split */}
-            {mode !== 'transfer' && (
+          {/* Amount & Outflow/Inflow for Standard and Split */}
+          {mode !== 'transfer' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <div className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1">
@@ -522,10 +516,10 @@ const TransactionModalInner: React.FC<InnerProps> = ({
                 </div>
               </div>
             </div>
-            )}
+          )}
 
-            {/* Payee (Standard & Split) */}
-            {mode !== 'transfer' && (
+          {/* Payee (Standard & Split) */}
+          {mode !== 'transfer' && (
             <div>
               <label
                 htmlFor="tx-payee"
@@ -551,10 +545,10 @@ const TransactionModalInner: React.FC<InnerProps> = ({
                 ))}
               </datalist>
             </div>
-            )}
+          )}
 
-            {/* Category (Standard only) */}
-            {mode === 'standard' && (
+          {/* Category (Standard only) */}
+          {mode === 'standard' && (
             <div>
               <label
                 htmlFor="tx-category"
@@ -571,10 +565,10 @@ const TransactionModalInner: React.FC<InnerProps> = ({
                 {renderCategoryOptions()}
               </select>
             </div>
-            )}
+          )}
 
-            {/* Split Lines */}
-            {mode === 'split' && (
+          {/* Split Lines */}
+          {mode === 'split' && (
             <div className="p-3.5 rounded-xl bg-[var(--canvas)] border border-[var(--border)] space-y-2.5">
               <div className="flex items-center justify-between text-[12px]">
                 <span className="font-semibold text-[var(--text-primary)]">Split Breakdown</span>
@@ -638,80 +632,79 @@ const TransactionModalInner: React.FC<InnerProps> = ({
                 <span>Add Split Line</span>
               </button>
             </div>
-            )}
+          )}
 
-            {/* Memo & Cleared Status */}
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
-              <div>
-                <label
-                  htmlFor="tx-memo"
-                  className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
-                >
-                  Memo
-                </label>
-                <input
-                  id="tx-memo"
-                  type="text"
-                  placeholder="Optional note..."
-                  value={memo}
-                  onChange={(e) => setMemo(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--canvas)] border border-[var(--border-strong)] text-[13px] text-[var(--text-primary)]"
-                />
-              </div>
-
-              <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--canvas)] border border-[var(--border-strong)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={cleared === 'cleared' || cleared === 'reconciled'}
-                  disabled={cleared === 'reconciled'}
-                  onChange={(e) => setCleared(e.target.checked ? 'cleared' : 'uncleared')}
-                  className="accent-[var(--positive)] w-4 h-4"
-                />
-                <span className="text-[12.5px] font-medium text-[var(--text-primary)]">
-                  {cleared === 'reconciled' ? 'Verified' : 'Posted'}
-                </span>
+          {/* Memo & Cleared Status */}
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
+            <div>
+              <label
+                htmlFor="tx-memo"
+                className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
+              >
+                Memo
               </label>
+              <input
+                id="tx-memo"
+                type="text"
+                placeholder="Optional note..."
+                value={memo}
+                onChange={(e) => setMemo(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-[var(--canvas)] border border-[var(--border-strong)] text-[13px] text-[var(--text-primary)]"
+              />
             </div>
 
-            {error && <p className="text-[12.5px] text-[var(--danger)]">{error}</p>}
+            <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--canvas)] border border-[var(--border-strong)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={cleared === 'cleared' || cleared === 'reconciled'}
+                disabled={cleared === 'reconciled'}
+                onChange={(e) => setCleared(e.target.checked ? 'cleared' : 'uncleared')}
+                className="accent-[var(--positive)] w-4 h-4"
+              />
+              <span className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                {cleared === 'reconciled' ? 'Verified' : 'Posted'}
+              </span>
+            </label>
           </div>
 
-          {/* Sticky Footer Actions */}
-          <div className="px-5 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5 border-t border-[var(--border-subtle)] bg-[var(--surface)] flex items-center justify-between shrink-0">
-            {editingTx ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onDelete(editingTx.id);
-                  onClose();
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12.5px] font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] apple-transition"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete</span>
-              </button>
-            ) : (
-              <span />
-            )}
+          {error && <p className="text-[12.5px] text-[var(--danger)]">{error}</p>}
+        </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-full text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--control-bg)] apple-transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-full text-[13px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:scale-[0.98] apple-transition"
-              >
-                {editingTx ? 'Save Changes' : 'Save Transaction'}
-              </button>
-            </div>
+        {/* Sticky Footer Actions */}
+        <div className="px-5 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5 border-t border-[var(--border-subtle)] bg-[var(--surface)] flex items-center justify-between shrink-0">
+          {editingTx ? (
+            <button
+              type="button"
+              onClick={() => {
+                onDelete(editingTx.id);
+                onClose();
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12.5px] font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] apple-transition"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
+          ) : (
+            <span />
+          )}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-full text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--control-bg)] apple-transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-full text-[13px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:scale-[0.98] apple-transition"
+            >
+              {editingTx ? 'Save Changes' : 'Save Transaction'}
+            </button>
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+      </form>
+    </>
   );
 };

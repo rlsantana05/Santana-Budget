@@ -13,6 +13,7 @@ import {
 import { useBudget } from '../store/BudgetContext';
 import { parseQuickTransaction } from '../engine/quickAddParser';
 import { formatCents, getTodayISO } from '../utils/format';
+import { DatePickerField } from './ui/DatePickerField';
 
 export const QuickAddDialog: React.FC = () => {
   const {
@@ -246,12 +247,11 @@ const QuickAddForm: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             >
               Date
             </label>
-            <input
+            <DatePickerField
               id="quick-add-date"
-              type="date"
               value={effectiveDate}
-              onChange={(e) => setDateOverride(e.target.value)}
-              className="w-full h-9 px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[12.5px] text-[var(--text-primary)]"
+              onChange={setDateOverride}
+              ariaLabel="Date"
             />
           </div>
         </div>
