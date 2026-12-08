@@ -1,5 +1,5 @@
-import type { RealCashState } from '../engine/realCash';
-import type { PaycheckPlanMonth, PlannedBudgetItem } from '../engine/paycheckPlanEngine';
+import type { RealCashState } from '../engine/realCash.ts';
+import type { PaycheckPlanMonth, PlannedBudgetItem } from '../engine/paycheckPlanEngine.ts';
 
 export type { PaycheckPlanMonth, PlannedBudgetItem };
 

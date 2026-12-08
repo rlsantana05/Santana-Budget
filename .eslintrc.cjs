@@ -43,4 +43,21 @@ module.exports = {
     ],
   },
   ignorePatterns: ['dist/', 'node_modules/', 'server/', 'tests/', 'vite.config.ts'],
+  overrides: [
+    {
+      files: ['src/engine/**/*.ts', 'src/utils/**/*.ts', 'src/types/**/*.ts'],
+      rules: {
+        'import/extensions': [
+          'error',
+          'ignorePackages',
+          {
+            ts: 'always',
+            tsx: 'never',
+            js: 'always',
+            mjs: 'always',
+          },
+        ],
+      },
+    },
+  ],
 };

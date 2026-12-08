@@ -2,16 +2,16 @@ import type {
   AccountBalances,
   BudgetState,
   CategoryGroup,
-} from '../types/budget';
+} from '../types/budget.ts';
 import {
   expandOccurrences,
   getPrimaryCheckingAccount,
-} from './cashFlowEngine';
+} from './cashFlowEngine.ts';
 import {
   formatCents,
   parseMonthKey,
   toDisplayTitleCase,
-} from '../utils/format';
+} from '../utils/format.ts';
 
 export interface PlannedBudgetItem {
   id: string;

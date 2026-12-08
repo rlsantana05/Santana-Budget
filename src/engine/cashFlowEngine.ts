@@ -4,12 +4,12 @@ import type {
   MonthComputed,
   ScheduleFrequency,
   ScheduledTransaction,
-} from '../types/budget';
+} from '../types/budget.ts';
 import {
   computeAccountBalances,
   computeCreditCardHealth,
   inferCategoryTier,
-} from './budgetEngine';
+} from './budgetEngine.ts';
 
 export interface ScheduledOccurrence {
   scheduleId: string;

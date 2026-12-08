@@ -1,5 +1,5 @@
-import type { BudgetState, Transaction } from '../types/budget';
-import { addDaysISO, getPrimaryCheckingAccount } from './cashFlowEngine';
+import type { BudgetState, Transaction } from '../types/budget.ts';
+import { addDaysISO, getPrimaryCheckingAccount } from './cashFlowEngine.ts';
 
 export interface ParsedQuickTransaction {
   amountCents: number | null;

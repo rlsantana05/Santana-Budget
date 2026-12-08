@@ -12,3 +12,6 @@ data/
 .env.*
 .DS_Store
 *.log
+
+# Temporary agent/debug scripts
+.tmp/

@@ -7,10 +7,10 @@ import type {
   CategoryMonthComputed,
   CategoryTier,
   MonthComputed,
-} from '../types/budget';
+} from '../types/budget.ts';
 import {
   addMonths, getCurrentMonthKey, getMonthFromDate, monthDiff,
-} from '../utils/format';
+} from '../utils/format.ts';
 
 export function isBudgetAccount(account: Account | undefined): boolean {
   if (!account) return false;

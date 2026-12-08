@@ -1,6 +1,6 @@
-import type { BudgetState } from '../types/budget';
-import { addDaysISO } from './cashFlowEngine';
-import { buildPayeeCategoryMemory } from './quickAddParser';
+import type { BudgetState } from '../types/budget.ts';
+import { addDaysISO } from './cashFlowEngine.ts';
+import { buildPayeeCategoryMemory } from './quickAddParser.ts';
 
 export type CsvPreset = 'chase_checking' | 'chase_credit' | 'apple_card' | 'generic';
 
