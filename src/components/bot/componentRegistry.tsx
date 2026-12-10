@@ -1,20 +1,41 @@
 import React from 'react';
+import { CheckCircle2, ChevronRight } from 'lucide-react';
 import {
+  type ActionCardProps,
+  ActionCardPropsSchema,
+  type CashFlowMapProps,
+  CashFlowMapPropsSchema,
   type ChatBlock,
+  type DrillDownDrawerProps,
+  DrillDownDrawerPropsSchema,
+  type DrillDownRef,
   type EnvelopeBarProps,
   EnvelopeBarPropsSchema,
   type KpiDeltaProps,
   KpiDeltaPropsSchema,
+  type MetricBlockProps,
+  MetricBlockPropsSchema,
   type MiniTrendProps,
   MiniTrendPropsSchema,
   type RebalanceActionProps,
   RebalanceActionPropsSchema,
+  type TransactionTriageTableProps,
+  TransactionTriageTablePropsSchema,
   type TxSliceProps,
   TxSlicePropsSchema,
+  type UnifiedProposalAction,
   type WhatIfSimProps,
   WhatIfSimPropsSchema,
+  type WhatIfSimulatorProps,
+  WhatIfSimulatorPropsSchema,
   validateAndSanitizeBlock,
 } from '../../engine/sduiContract';
+import { formatCents } from '../../utils/format';
+import { ActionCard } from '../workspace/ActionCard';
+import { CashFlowMapCard } from '../workspace/CashFlowMapCard';
+import { MetricBlockCard } from '../workspace/MetricBlockCard';
+import { TransactionTriageTable } from '../workspace/TransactionTriageTable';
+import { WhatIfSimulatorCard } from '../workspace/WhatIfSimulatorCard';
 import { KpiDeltaCard } from './components/KpiDeltaCard';
 import { EnvelopeBarCard } from './components/EnvelopeBarCard';
 import { MiniTrendCard } from './components/MiniTrendCard';
@@ -26,7 +47,59 @@ export interface SduiRenderContext {
   approvedRebalanceIds: ReadonlySet<string>;
   onApproveRebalance: (action: RebalanceActionProps) => void;
   onSelectMonth?: (month: string, categoryId?: string, categoryName?: string) => void;
+  onDrillDown?: (ref: DrillDownRef) => void;
+  onExecuteUnifiedAction?: (action: UnifiedProposalAction, signature: string) => void;
+  onInspectDrillDownPayload?: (payload: DrillDownDrawerProps) => void;
 }
+
+const DrillDownSummaryCard: React.FC<{
+  props: DrillDownDrawerProps;
+  onInspect?: (payload: DrillDownDrawerProps) => void;
+}> = ({ props, onInspect }) => (
+  <div className="rounded-[6px] surface-card p-4 space-y-3">
+    <div className="flex items-start justify-between gap-2">
+      <div>
+        <div className="text-[14px] font-semibold text-[var(--text-primary)]">{props.title}</div>
+        <div className="text-[12px] text-[var(--text-secondary)]">{props.subtitle}</div>
+      </div>
+      <div className="font-mono-num text-[16px] font-semibold text-[var(--text-primary)]">
+        {formatCents(props.parentTotalCents)}
+      </div>
+    </div>
+
+    <div className="divide-y divide-[var(--border-subtle)] rounded-[4px] border border-[var(--border)] overflow-hidden">
+      {props.items.slice(0, 5).map((item) => (
+        <div key={item.id} className="px-3 py-2 flex items-center justify-between gap-2 text-[12.5px]">
+          <span className="text-[var(--text-primary)] truncate">{item.label}</span>
+          <span className="font-mono-num font-medium text-[var(--text-primary)] shrink-0">
+            {formatCents(item.amountCents)}
+          </span>
+        </div>
+      ))}
+    </div>
+
+    <div className="flex items-center justify-between gap-2">
+      <span className="inline-flex items-center gap-1 text-[11.5px] text-[var(--positive)] font-medium">
+        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+        <span>
+          Reconciled
+          {' '}
+          {formatCents(props.itemsSumCents)}
+        </span>
+      </span>
+      {onInspect && (
+        <button
+          type="button"
+          onClick={() => onInspect(props)}
+          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[12px] font-medium bg-[var(--surface-nested)] border border-[var(--border)] hover:border-[var(--border-strong)] text-[var(--text-primary)] apple-transition"
+        >
+          <span>Open Drawer</span>
+          <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  </div>
+);
 
 export const COMPONENT_REGISTRY = {
   kpi_delta: {
@@ -54,6 +127,7 @@ export const COMPONENT_REGISTRY = {
         limitCents={props.limitCents}
         availableCents={props.availableCents}
         pacePct={props.pacePct}
+        fillPctBps={props.fillPctBps}
         status={props.status}
       />
     ),
@@ -124,6 +198,65 @@ export const COMPONENT_REGISTRY = {
       />
     ),
   },
+  action_card: {
+    schema: ActionCardPropsSchema,
+    Component: ActionCard,
+    render: (props: ActionCardProps, ctx: SduiRenderContext) => (
+      <ActionCard
+        {...props}
+        applied={ctx.approvedRebalanceIds.has(props.signature)}
+        onExecute={ctx.onExecuteUnifiedAction}
+        onDrillDown={ctx.onDrillDown}
+      />
+    ),
+  },
+  cash_flow_map: {
+    schema: CashFlowMapPropsSchema,
+    Component: CashFlowMapCard,
+    render: (props: CashFlowMapProps, ctx: SduiRenderContext) => (
+      <CashFlowMapCard
+        {...props}
+        onDrillDown={ctx.onDrillDown}
+      />
+    ),
+  },
+  metric_block: {
+    schema: MetricBlockPropsSchema,
+    Component: MetricBlockCard,
+    render: (props: MetricBlockProps, ctx: SduiRenderContext) => (
+      <MetricBlockCard
+        {...props}
+        onDrillDown={ctx.onDrillDown}
+      />
+    ),
+  },
+  transaction_triage_table: {
+    schema: TransactionTriageTablePropsSchema,
+    Component: TransactionTriageTable,
+    render: (props: TransactionTriageTableProps, ctx: SduiRenderContext) => (
+      <TransactionTriageTable
+        {...props}
+        onDrillDown={ctx.onDrillDown}
+      />
+    ),
+  },
+  drill_down_drawer: {
+    schema: DrillDownDrawerPropsSchema,
+    Component: DrillDownSummaryCard,
+    render: (props: DrillDownDrawerProps, ctx: SduiRenderContext) => (
+      <DrillDownSummaryCard
+        props={props}
+        onInspect={ctx.onInspectDrillDownPayload}
+      />
+    ),
+  },
+  what_if_simulator: {
+    schema: WhatIfSimulatorPropsSchema,
+    Component: WhatIfSimulatorCard,
+    render: (props: WhatIfSimulatorProps) => (
+      <WhatIfSimulatorCard {...props} />
+    ),
+  },
 } as const;
 
 export const SduiBlockRenderer: React.FC<{
@@ -157,6 +290,24 @@ export const SduiBlockRenderer: React.FC<{
   } else if (safeBlock.component === 'what_if_sim') {
     const parsed = COMPONENT_REGISTRY.what_if_sim.schema.safeParse(safeBlock.props);
     if (parsed.success) return COMPONENT_REGISTRY.what_if_sim.render(parsed.data);
+  } else if (safeBlock.component === 'action_card') {
+    const parsed = COMPONENT_REGISTRY.action_card.schema.safeParse(safeBlock.props);
+    if (parsed.success) return COMPONENT_REGISTRY.action_card.render(parsed.data, context);
+  } else if (safeBlock.component === 'cash_flow_map') {
+    const parsed = COMPONENT_REGISTRY.cash_flow_map.schema.safeParse(safeBlock.props);
+    if (parsed.success) return COMPONENT_REGISTRY.cash_flow_map.render(parsed.data, context);
+  } else if (safeBlock.component === 'metric_block') {
+    const parsed = COMPONENT_REGISTRY.metric_block.schema.safeParse(safeBlock.props);
+    if (parsed.success) return COMPONENT_REGISTRY.metric_block.render(parsed.data, context);
+  } else if (safeBlock.component === 'transaction_triage_table') {
+    const parsed = COMPONENT_REGISTRY.transaction_triage_table.schema.safeParse(safeBlock.props);
+    if (parsed.success) return COMPONENT_REGISTRY.transaction_triage_table.render(parsed.data, context);
+  } else if (safeBlock.component === 'drill_down_drawer') {
+    const parsed = COMPONENT_REGISTRY.drill_down_drawer.schema.safeParse(safeBlock.props);
+    if (parsed.success) return COMPONENT_REGISTRY.drill_down_drawer.render(parsed.data, context);
+  } else if (safeBlock.component === 'what_if_simulator') {
+    const parsed = COMPONENT_REGISTRY.what_if_simulator.schema.safeParse(safeBlock.props);
+    if (parsed.success) return COMPONENT_REGISTRY.what_if_simulator.render(parsed.data);
   }
 
   return (

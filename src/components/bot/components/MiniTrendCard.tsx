@@ -21,12 +21,9 @@ const TrendTooltip: React.FC<ChartTooltipProps> = ({ active, payload }) => {
   const item = payload?.[0]?.payload;
   if (!active || !item) return null;
   return (
-    <div
-      className="rounded-[10px] bg-[var(--surface)] border border-[var(--border)] px-2.5 py-1.5 text-[12px]"
-      style={{ boxShadow: 'var(--shadow-popover)' }}
-    >
+    <div className="rounded-[8px] bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-popover)] px-2.5 py-1.5 text-[12px]">
       <div className="font-medium text-[var(--text-secondary)]">{item.label}</div>
-      <div className="font-mono-num font-bold text-[var(--text-primary)]">
+      <div className="font-mono-num font-semibold text-[var(--text-primary)]">
         {formatCents(item.amountCents)}
       </div>
     </div>
@@ -52,11 +49,11 @@ export const MiniTrendCard: React.FC<MiniTrendCardViewProps> = ({
       data-sdui-component="mini_trend"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: 'easeOut' }}
-      className="rounded-[20px] apple-card p-5 space-y-2.5"
+      transition={{ duration: 0.22, ease: 'easeOut' }}
+      className="rounded-[6px] surface-card p-5 space-y-2.5"
     >
       <div className="space-y-0.5">
-        <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">{title}</div>
+        <div className="text-[14px] font-semibold text-[var(--text-primary)]">{title}</div>
         {subLabel && (
           <div className="text-[11.5px] text-[var(--text-tertiary)]">{subLabel}</div>
         )}
@@ -89,7 +86,7 @@ export const MiniTrendCard: React.FC<MiniTrendCardViewProps> = ({
             />
             <Bar
               dataKey="amountCents"
-              radius={[7, 7, 3, 3]}
+              radius={[4, 4, 2, 2]}
               maxBarSize={40}
               className={onSelectMonth ? 'cursor-pointer' : undefined}
               onClick={(entry) => {

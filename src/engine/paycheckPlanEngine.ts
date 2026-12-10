@@ -124,6 +124,33 @@ export function computeEvenSplitAmounts(monthlyTotal: number, count: number): nu
   ));
 }
 
+export interface MonthlyPlanTotals {
+  totalIncome: number;
+  totalExpenses: number;
+  netPlanned: number;
+}
+
+/**
+ * Pure income/expense/net summary for MonthlyBudgetSubView using round2.
+ */
+export function computeMonthlyPlanTotals(items: readonly PlannedBudgetItem[]): MonthlyPlanTotals {
+  let incomeSum = 0;
+  let expenseSum = 0;
+  for (const item of items) {
+    const val = Number.isFinite(item.monthlyTotal) ? item.monthlyTotal : 0;
+    if (item.kind === 'income') incomeSum += val;
+    else expenseSum += val;
+  }
+  const totalIncome = round2(incomeSum);
+  const totalExpenses = round2(expenseSum);
+  const netPlanned = round2(totalIncome - totalExpenses);
+  return {
+    totalIncome,
+    totalExpenses,
+    netPlanned,
+  };
+}
+
 export function buildPaycheckTimeline(
   startingBuffer: number,
   items: PlannedBudgetItem[],

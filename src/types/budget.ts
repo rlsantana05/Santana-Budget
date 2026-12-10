@@ -89,6 +89,7 @@ export interface Transaction {
   memo: string;
   amount: number; // integer cents (negative = outflow, positive = inflow)
   cleared: ClearedStatus;
+  reviewed?: boolean;
   transferAccountId?: string;
   transferTransactionId?: string;
   splits?: TransactionSplit[];
@@ -103,6 +104,7 @@ export type MonthlyAssignments = Record<string, Record<string, number>>;
 export interface BudgetState {
   schemaVersion: number;
   budgetName: string;
+  isSampleData?: boolean;
   accounts: Account[];
   categoryGroups: CategoryGroup[];
   categories: Category[];
@@ -118,7 +120,7 @@ export interface BudgetState {
 }
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type ActiveView = 'budget' | 'reports' | 'account' | 'cash' | 'bot';
+export type ActiveView = 'workspace' | 'budget' | 'reports' | 'account' | 'cash' | 'bot';
 export type BudgetFilter = 'all' | 'underfunded' | 'overspent' | 'available';
 
 export interface CategoryMonthComputed {

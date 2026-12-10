@@ -21,6 +21,10 @@ function mapDbTransaction(row: Record<string, unknown>): StoreTransaction {
     memo: row.memo ? String(row.memo) : '',
     amount: Number(row.amount),
     cleared: String(row.cleared),
+    reviewed:
+      row.reviewed !== null && row.reviewed !== undefined
+        ? Boolean(row.reviewed)
+        : undefined,
     transferAccountId: row.transfer_account_id ? String(row.transfer_account_id) : null,
     transferTransactionId: row.transfer_transaction_id ? String(row.transfer_transaction_id) : null,
     splits: Array.isArray(row.splits) ? (row.splits as StoreTransaction['splits']) : null,

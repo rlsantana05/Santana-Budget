@@ -126,6 +126,7 @@ const TransactionRecordShape = {
   linkedBillId: z.string().nullable(),
   transferAccountId: z.string().nullable().optional(),
   cashSweptCents: z.number().int(),
+  reviewed: z.boolean().optional(),
 };
 
 function createFinanceMcpServer(ownerId: string): McpServer {

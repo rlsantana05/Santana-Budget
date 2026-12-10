@@ -5,12 +5,21 @@ import {
   computeAllMonths as webComputeAllMonths,
 } from '../src/engine/budgetEngine.ts';
 import { advanceScheduleDate as webAdvanceScheduleDate } from '../src/engine/cashFlowEngine.ts';
-import { applySaveTransaction } from '../src/engine/transactionMutations.ts';
+import {
+  applyQuickRecategorizeTransactions,
+  applySaveTransaction,
+  applySaveTransactionSplits,
+  applySetTransactionsReviewed,
+  isTransactionReviewed,
+} from '../src/engine/transactionMutations.ts';
+import { clampDueDayToIsoDate } from '../src/engine/onboardingEngine.ts';
 import type { BudgetState } from '../src/types/budget.ts';
 import {
   advanceScheduleDate as mcpAdvanceScheduleDate,
   computeAccountBalances as mcpComputeAccountBalances,
   computeEnvelopeLedger as mcpComputeEnvelopeLedger,
+  mapStoreTransactionToRecord as mcpMapStoreTransactionToRecord,
+  prepareLogTransaction as mcpPrepareLogTransaction,
   type BudgetSnapshot,
 } from '../supabase/functions/finance-mcp/engine.ts';
 
@@ -423,6 +432,7 @@ test('web and MCP schedule recurrence advanceScheduleDate produce identical date
     ['2026-12-20', 'semimonthly'],
     ['2026-01-31', 'monthly'],
     ['2024-02-29', 'yearly'],
+    ['2028-02-29', 'yearly'],
   ];
 
   for (const [isoDate, freq] of cases) {
@@ -432,4 +442,138 @@ test('web and MCP schedule recurrence advanceScheduleDate produce identical date
       `Schedule date mismatch for ${isoDate} (${freq})`,
     );
   }
+
+  assert.equal(clampDueDayToIsoDate('2024-02', 31), '2024-02-29');
+  assert.equal(clampDueDayToIsoDate('2026-02', 31), '2026-02-28');
+  assert.equal(clampDueDayToIsoDate('2028-02', 30), '2028-02-29');
+});
+
+test('triage mutations preserve MCP metadata and reviewed state across standard, split, and transfer rows', () => {
+  const accounts = makeParityState().accounts;
+  const initial = [
+    {
+      id: 'tx_mcp_a',
+      accountId: 'chk',
+      date: '2026-12-05',
+      payee: 'Trader Joes',
+      categoryId: null,
+      memo: 'mcp logged',
+      amount: -6400,
+      cleared: 'uncleared' as const,
+      reviewed: false,
+      idempotencyKey: 'idem_tj_001',
+      occurredAt: '2026-12-05T15:30:00.000Z',
+      linkedBillId: 'sched_groceries',
+      cashSweptCents: 6400,
+    },
+    {
+      id: 'tx_xfer_1',
+      accountId: 'chk',
+      date: '2026-12-06',
+      payee: 'Transfer : Sapphire Card',
+      categoryId: null,
+      memo: 'card pay',
+      amount: -10000,
+      cleared: 'uncleared' as const,
+      reviewed: false,
+      transferAccountId: 'cc',
+      transferTransactionId: 'tx_xfer_2',
+      idempotencyKey: 'idem_xfer_10',
+      occurredAt: '2026-12-06T12:00:00.000Z',
+    },
+    {
+      id: 'tx_xfer_2',
+      accountId: 'cc',
+      date: '2026-12-06',
+      payee: 'Transfer : Primary Checking',
+      categoryId: null,
+      memo: 'card pay',
+      amount: 10000,
+      cleared: 'uncleared' as const,
+      reviewed: false,
+      transferAccountId: 'chk',
+      transferTransactionId: 'tx_xfer_1',
+      idempotencyKey: 'idem_xfer_10:mirror',
+      occurredAt: '2026-12-06T12:00:00.000Z',
+    },
+  ];
+
+  assert.equal(isTransactionReviewed(initial[0]), false);
+  assert.equal(isTransactionReviewed({ cleared: 'cleared' }), true);
+  assert.equal(isTransactionReviewed({ cleared: 'uncleared' }), false);
+
+  const recat = applyQuickRecategorizeTransactions(initial, ['tx_mcp_a', 'tx_xfer_1'], 'cat_groc');
+  const recatMain = recat.find((t) => t.id === 'tx_mcp_a');
+  const recatTransfer = recat.find((t) => t.id === 'tx_xfer_1');
+  assert.equal(recatMain?.categoryId, 'cat_groc');
+  assert.equal(recatMain?.reviewed, true);
+  assert.equal(recatMain?.idempotencyKey, 'idem_tj_001');
+  assert.equal(recatMain?.linkedBillId, 'sched_groceries');
+  assert.equal(recatMain?.cashSweptCents, 6400);
+  // Transfer row is skipped by quick recategorize
+  assert.equal(recatTransfer?.categoryId, null);
+  assert.equal(recatTransfer?.reviewed, false);
+
+  const reviewedTransfers = applySetTransactionsReviewed(recat, ['tx_xfer_1'], true);
+  assert.equal(reviewedTransfers.find((t) => t.id === 'tx_xfer_1')?.reviewed, true);
+  assert.equal(reviewedTransfers.find((t) => t.id === 'tx_xfer_2')?.reviewed, true);
+
+  const splitSaved = applySaveTransactionSplits(reviewedTransfers, accounts, 'tx_mcp_a', [
+    {
+      id: 'sp_1', categoryId: 'cat_groc', memo: 'food', amount: -4000,
+    },
+    {
+      id: 'sp_2', categoryId: 'cat_din', memo: 'deli', amount: -2400,
+    },
+  ]);
+  const splitTx = splitSaved.find((t) => t.id === 'tx_mcp_a');
+  assert.equal(splitTx?.splits?.length, 2);
+  assert.equal(splitTx?.categoryId, null);
+  assert.equal(splitTx?.reviewed, true);
+  assert.equal(splitTx?.idempotencyKey, 'idem_tj_001');
+  assert.equal(splitTx?.occurredAt, '2026-12-05T15:30:00.000Z');
+  assert.equal(splitTx?.linkedBillId, 'sched_groceries');
+  assert.equal(splitTx?.cashSweptCents, 6400);
+});
+
+test('MCP prepareLogTransaction and mapStoreTransactionToRecord set reviewed: false and preserve metadata', () => {
+  const snapshot = toMcpSnapshot(makeParityState());
+  const { output, dbRows } = mcpPrepareLogTransaction(snapshot, {
+    idempotencyKey: 'idem_mcp_transfer_01',
+    occurredAt: '2026-12-08T14:20:00.000Z',
+    merchant: 'Card Payment',
+    note: 'Pay off card',
+    amountCents: 15000,
+    direction: 'outflow',
+    accountId: 'chk',
+    transferAccountId: 'cc',
+  });
+
+  assert.equal(output.status, 'created');
+  assert.equal(output.transaction.reviewed, false);
+  assert.equal(output.transaction.idempotencyKey, 'idem_mcp_transfer_01');
+  assert.equal(dbRows.length, 2);
+  assert.equal(dbRows[0].reviewed, false);
+  assert.equal(dbRows[1].reviewed, false);
+  assert.equal(dbRows[1].idempotency_key, 'idem_mcp_transfer_01:mirror');
+
+  const mappedReviewed = mcpMapStoreTransactionToRecord(
+    {
+      id: 'tx_1',
+      accountId: 'chk',
+      date: '2026-12-08',
+      payee: 'Aldi',
+      categoryId: 'cat_groc',
+      memo: '',
+      amount: -3200,
+      cleared: 'cleared',
+      reviewed: true,
+      idempotencyKey: 'idem_1',
+      occurredAt: '2026-12-08T10:00:00.000Z',
+      linkedBillId: null,
+      cashSweptCents: 0,
+    },
+    snapshot.accounts[0],
+  );
+  assert.equal(mappedReviewed.reviewed, true);
 });

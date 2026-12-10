@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   CreditCard, Landmark, PiggyBank, Wallet, X,
 } from 'lucide-react';
+import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
+import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
 import { useBudget } from '../../store/BudgetContext';
 import type { AccountType } from '../../types/budget';
 import { evaluateCurrencyExpression } from '../../utils/format';
@@ -19,10 +21,10 @@ export const AddAccountModal: React.FC = () => {
   const [error, setError] = useState('');
 
   const accountTypes: { id: AccountType; label: string; icon: React.ReactNode }[] = [
-    { id: 'checking', label: 'Checking', icon: <Landmark className="w-4 h-4" /> },
-    { id: 'savings', label: 'Savings', icon: <PiggyBank className="w-4 h-4" /> },
-    { id: 'cash', label: 'Cash', icon: <Wallet className="w-4 h-4" /> },
-    { id: 'credit', label: 'Credit Card', icon: <CreditCard className="w-4 h-4" /> },
+    { id: 'checking', label: 'Checking', icon: <Landmark className="w-4 h-4" aria-hidden="true" /> },
+    { id: 'savings', label: 'Savings', icon: <PiggyBank className="w-4 h-4" aria-hidden="true" /> },
+    { id: 'cash', label: 'Cash', icon: <Wallet className="w-4 h-4" aria-hidden="true" /> },
+    { id: 'credit', label: 'Credit Card', icon: <CreditCard className="w-4 h-4" aria-hidden="true" /> },
   ];
 
   const handleClose = () => {
@@ -71,7 +73,7 @@ export const AddAccountModal: React.FC = () => {
               aria-label="Close"
               className="p-1.5 rounded-full text-[var(--text-secondary)] hover:bg-[var(--control-bg)] apple-transition"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </DialogClose>
           </div>
 
@@ -91,7 +93,7 @@ export const AddAccountModal: React.FC = () => {
                         setIncludeInBudget(item.id !== 'savings');
                       }
                     }}
-                    className={`flex items-center gap-2 px-3.5 py-2.5 rounded-[13px] border text-[13px] font-medium apple-transition ${
+                    className={`flex items-center gap-2 px-3.5 py-2.5 rounded-[6px] border text-[13px] font-medium apple-transition ${
                       type === item.id
                         ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                         : 'border-[var(--border)] bg-[var(--surface-nested)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
@@ -121,7 +123,7 @@ export const AddAccountModal: React.FC = () => {
                   setName(e.target.value);
                   setError('');
                 }}
-                className="w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--surface-nested)] border border-[var(--border)] text-[13.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 apple-transition"
+                className="w-full px-3.5 py-2.5 rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border)] text-[13.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] apple-transition"
               />
             </div>
 
@@ -145,47 +147,40 @@ export const AddAccountModal: React.FC = () => {
                     setBalanceStr(e.target.value);
                     setError('');
                   }}
-                  className="w-full pl-7 pr-3.5 py-2.5 rounded-[12px] bg-[var(--surface-nested)] border border-[var(--border)] font-mono-num text-[14px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 apple-transition"
+                  className="w-full pl-7 pr-3.5 py-2.5 rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border)] font-mono-num text-[14px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] apple-transition"
                 />
               </div>
               {type === 'credit' && (
-              <p className="text-[11.5px] text-[var(--text-secondary)] mt-1.5 leading-relaxed">
-                A paired
-                {' '}
-                <strong>Credit Card Payment</strong>
-                {' '}
-                category will be added automatically to your budget.
-              </p>
+                <p className="text-[11.5px] text-[var(--text-secondary)] mt-1.5 leading-relaxed">
+                  A paired
+                  {' '}
+                  <strong>Credit Card Payment</strong>
+                  {' '}
+                  category will be added automatically to your budget.
+                </p>
               )}
             </div>
 
-            <div className="rounded-[14px] bg-[var(--surface-nested)] p-3.5 flex items-start justify-between gap-3">
+            <Field className="rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] p-3.5 flex items-start justify-between gap-3">
               <div>
-                <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                <FieldLabel className="text-[13px] font-medium text-[var(--text-primary)] cursor-pointer">
                   Include in Monthly Budget
-                </div>
-                <p className="text-[11.5px] text-[var(--text-tertiary)] mt-0.5 leading-relaxed">
-                  On = counts toward Cash to Plan. Off = tracked under Accounts &amp; Reports (great for separate savings).
-                </p>
+                </FieldLabel>
+                <FieldDescription className="text-[11.5px] text-[var(--text-tertiary)] mt-0.5 leading-relaxed">
+                  On = counts toward Cash to Plan. Off = tracked under Accounts &amp; Reports.
+                </FieldDescription>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={includeInBudget}
-                aria-label="Include in Monthly Budget"
-                onClick={() => {
-                  setIncludeInBudget((v) => !v);
+              <Switch
+                checked={includeInBudget}
+                onCheckedChange={(checked) => {
+                  setIncludeInBudget(Boolean(checked));
                   setTouchedBudgetToggle(true);
                 }}
-                className={`shrink-0 px-3 py-1.5 rounded-full text-[12px] font-semibold apple-transition ${
-                  includeInBudget
-                    ? 'bg-[var(--positive-bg)] text-[var(--positive)]'
-                    : 'bg-[var(--control-bg)] text-[var(--text-secondary)]'
-                }`}
+                className="shrink-0 w-10 h-6 rounded-full bg-[var(--control-bg)] data-checked:bg-[var(--accent)] p-0.5 flex items-center cursor-pointer apple-transition"
               >
-                {includeInBudget ? 'In Budget' : 'Off Budget'}
-              </button>
-            </div>
+                <SwitchThumb className="w-5 h-5 rounded-full bg-white shadow-[var(--shadow-pill)] translate-x-0 data-checked:translate-x-4 apple-transition" />
+              </Switch>
+            </Field>
 
             {error && <p className="text-[12px] text-[var(--danger)]">{error}</p>}
 
@@ -199,7 +194,7 @@ export const AddAccountModal: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-full text-[13px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:scale-[0.98] apple-transition"
+                className="cta-primary px-5 py-2 rounded-full text-[13px] font-semibold active:scale-[0.98] apple-transition"
               >
                 Create Account
               </button>

@@ -183,3 +183,44 @@ export function canAssign(state: RealCashState, amountCents: number): boolean {
   const available = computeRealCash(state).availableToBudget;
   return Number.isFinite(amountCents) && amountCents > 0 && amountCents <= available;
 }
+
+export interface IncomeGroupSummary {
+  totalPlannedCents: number;
+  totalReceivedCents: number;
+  totalRemainingCents: number;
+  itemProgressBps: Record<string, number>;
+}
+
+/**
+ * Pure summary for IncomeCard rows with basis-point progress clamped to 0..10000.
+ */
+export function computeIncomeGroupSummary(items: readonly IncomeItem[]): IncomeGroupSummary {
+  let totalPlannedCents = 0;
+  let totalReceivedCents = 0;
+  let totalRemainingCents = 0;
+  const itemProgressBps: Record<string, number> = {};
+
+  for (const item of items) {
+    const planned = nonNegative(item.planned);
+    const received = nonNegative(item.received);
+    const metrics = computeIncomeMetrics(planned, received);
+    totalPlannedCents += planned;
+    totalReceivedCents += received;
+    totalRemainingCents += metrics.remaining;
+
+    let rawBps = 0;
+    if (planned > 0) {
+      rawBps = Math.round((received * 10000) / planned);
+    } else if (received > 0) {
+      rawBps = 10000;
+    }
+    itemProgressBps[item.id] = Math.max(0, Math.min(10000, rawBps));
+  }
+
+  return {
+    totalPlannedCents,
+    totalReceivedCents,
+    totalRemainingCents,
+    itemProgressBps,
+  };
+}

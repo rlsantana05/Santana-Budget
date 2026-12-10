@@ -201,6 +201,9 @@ function mapTransactionRow(row) {
     amount: Number(row.amount),
     cleared: row.cleared,
   };
+  if (row.reviewed !== null && row.reviewed !== undefined) {
+    tx.reviewed = Boolean(row.reviewed);
+  }
   if (row.transfer_account_id) tx.transferAccountId = row.transfer_account_id;
   if (row.transfer_transaction_id) tx.transferTransactionId = row.transfer_transaction_id;
   if (Array.isArray(row.splits) && row.splits.length > 0) tx.splits = row.splits;
@@ -476,6 +479,7 @@ async function performSaveBudgetState(state, ownerId, options = {}) {
     memo: t.memo ?? '',
     amount: Math.round(Number(t.amount) || 0),
     cleared: t.cleared,
+    reviewed: t.reviewed !== undefined && t.reviewed !== null ? Boolean(t.reviewed) : null,
     transfer_account_id: t.transferAccountId ?? null,
     transfer_transaction_id: t.transferTransactionId ?? null,
     splits: t.splits ?? null,
@@ -517,7 +521,17 @@ async function performSaveBudgetState(state, ownerId, options = {}) {
     'owner_id,month,category_id',
     'assignments'
   );
-  await upsertChunks(supabase, 'transactions', transactionRows, 'id', 'transactions');
+  try {
+    await upsertChunks(supabase, 'transactions', transactionRows, 'id', 'transactions');
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (msg.includes('reviewed')) {
+      const legacyRows = transactionRows.map(({ reviewed: _reviewed, ...rest }) => rest);
+      await upsertChunks(supabase, 'transactions', legacyRows, 'id', 'transactions');
+    } else {
+      throw err;
+    }
+  }
   await upsertChunks(
     supabase,
     'scheduled_transactions',

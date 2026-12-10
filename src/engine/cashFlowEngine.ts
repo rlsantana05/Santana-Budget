@@ -479,3 +479,46 @@ export function computePaydayRecommendations(
 
   return items;
 }
+
+export interface PaydayDraftSummary {
+  initialDraftsCents: Record<string, number>;
+  totalAllocatedCents: number;
+  remainingToPlanCents: number;
+}
+
+/**
+ * Pure payday allocation draft initializer and totalizer in integer cents.
+ */
+export function buildPaydayDraftPlan(
+  recommendations: PaydayRecommendationItem[],
+  initialRtaCents: number,
+  draftOverridesCents?: Record<string, number>,
+): PaydayDraftSummary {
+  const safeRta = Math.max(0, Math.round(initialRtaCents));
+  let remaining = safeRta;
+  const initialDraftsCents: Record<string, number> = {};
+
+  for (const item of recommendations) {
+    if (item.bucket === 'bills' && item.recommendedCents > 0 && remaining > 0) {
+      const give = Math.min(Math.round(item.recommendedCents), remaining);
+      initialDraftsCents[item.categoryId] = give;
+      remaining -= give;
+    } else {
+      initialDraftsCents[item.categoryId] = 0;
+    }
+  }
+
+  const activeDrafts = draftOverridesCents ?? initialDraftsCents;
+  let totalAllocatedCents = 0;
+  for (const val of Object.values(activeDrafts)) {
+    if (Number.isFinite(val) && val > 0) {
+      totalAllocatedCents += Math.round(val);
+    }
+  }
+
+  return {
+    initialDraftsCents,
+    totalAllocatedCents,
+    remainingToPlanCents: safeRta - totalAllocatedCents,
+  };
+}

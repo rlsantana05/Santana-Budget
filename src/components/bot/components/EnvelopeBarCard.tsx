@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import type { EnvelopeBarProps } from '../../../engine/sduiContract';
-import { formatCents } from '../../../utils/format';
+import { bpsToCssPercent, formatCents } from '../../../utils/format';
 
 export const EnvelopeBarCard: React.FC<EnvelopeBarProps> = ({
   name,
@@ -9,17 +9,9 @@ export const EnvelopeBarCard: React.FC<EnvelopeBarProps> = ({
   limitCents,
   availableCents,
   pacePct,
+  fillPctBps = 0,
   status,
 }) => {
-  let rawPct = 0;
-  if (limitCents > 0) {
-    rawPct = Math.round((spentCents / limitCents) * 100);
-  } else if (spentCents > 0) {
-    rawPct = 100;
-  }
-  const clampedFillPct = Math.max(0, Math.min(100, rawPct));
-  const clampedPace = Math.max(2, Math.min(98, pacePct));
-
   let barColorClass = 'bg-[var(--positive)]';
   let statusBadgeClass = 'bg-[var(--positive-bg)] text-[var(--positive)]';
   let statusLabel = 'On pace';
@@ -38,8 +30,8 @@ export const EnvelopeBarCard: React.FC<EnvelopeBarProps> = ({
       data-sdui-component="envelope_bar"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, ease: 'easeOut' }}
-      className="rounded-[20px] apple-card p-5 space-y-3"
+      transition={{ duration: 0.2, ease: 'easeOut' }}
+      className="rounded-[6px] surface-card p-5 space-y-3"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
@@ -55,11 +47,11 @@ export const EnvelopeBarCard: React.FC<EnvelopeBarProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusBadgeClass}`}>
+          <span className={`px-2 py-0.5 rounded-[4px] text-[11px] font-semibold ${statusBadgeClass}`}>
             {statusLabel}
           </span>
           <span
-            className={`font-mono-num text-[13.5px] font-bold ${
+            className={`font-mono-num text-[13.5px] font-semibold ${
               availableCents < 0 ? 'text-[var(--danger)]' : 'text-[var(--text-primary)]'
             }`}
           >
@@ -73,22 +65,22 @@ export const EnvelopeBarCard: React.FC<EnvelopeBarProps> = ({
       <div className="relative pt-4 pb-1">
         <div
           className="absolute top-0 -translate-x-1/2 text-[10px] font-semibold text-[var(--text-tertiary)] select-none"
-          style={{ left: `${clampedPace}%` }}
+          style={{ left: `${pacePct}%` }}
         >
           Today
         </div>
 
-        <div className="relative h-2.5 w-full rounded-full bg-[var(--control-bg)] overflow-visible">
+        <div className="relative h-2 w-full rounded-full bg-[var(--control-bg)] overflow-visible">
           <motion.div
             initial={{ width: 0 }}
-            animate={{ width: `${clampedFillPct}%` }}
+            animate={{ width: bpsToCssPercent(fillPctBps) }}
             transition={{ type: 'spring', stiffness: 180, damping: 24 }}
             className={`h-full rounded-full ${barColorClass}`}
           />
           <div
             aria-label={`Today pace marker at ${pacePct}%`}
             className="absolute -top-1 -bottom-1 w-0.5 rounded-full bg-[var(--text-primary)]/70"
-            style={{ left: `${clampedPace}%` }}
+            style={{ left: `${pacePct}%` }}
           />
         </div>
       </div>

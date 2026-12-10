@@ -7,10 +7,13 @@ import type {
   CategoryMonthComputed,
   CategoryTier,
   MonthComputed,
+  ScheduledTransaction,
+  Transaction,
 } from '../types/budget.ts';
 import {
   addMonths, getCurrentMonthKey, getMonthFromDate, monthDiff,
 } from '../utils/format.ts';
+import { isTransactionReviewed } from './transactionMutations.ts';
 
 export function isBudgetAccount(account: Account | undefined): boolean {
   if (!account) return false;
@@ -874,5 +877,451 @@ export function simulateWhatIf(
     annualImpactCents,
     projectedRunwayDays,
     runwayDeltaDays: projectedRunwayDays - vitals.runwayDays,
+  };
+}
+
+/** Integer basis points: 10000 = 100.00%. Returns 0 when denominator is 0. */
+export function computeBps(numerator: number, denominator: number): number {
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator === 0) {
+    return 0;
+  }
+  return Math.round((numerator * 10000) / denominator);
+}
+
+/**
+ * Largest-remainder (Hamilton) basis-point distribution.
+ * Guarantees sum(result) === totalTargetBps whenever sum(amounts) > 0,
+ * and all 0s when sum(amounts) <= 0.
+ * Ties in remainder are broken deterministically by lowest array index.
+ */
+export function distributeShareBps(
+  amounts: readonly number[],
+  totalTargetBps = 10000,
+): number[] {
+  const safe = amounts.map((n) => (Number.isFinite(n) && n > 0 ? Math.round(n) : 0));
+  const total = safe.reduce((acc, n) => acc + n, 0);
+  if (total <= 0) return safe.map(() => 0);
+
+  const shares = safe.map((n) => Math.floor((n * totalTargetBps) / total));
+  const remainders = safe.map((n, index) => ({
+    index,
+    rem: (n * totalTargetBps) % total,
+  }));
+
+  const deficit = totalTargetBps - shares.reduce((acc, s) => acc + s, 0);
+  remainders.sort((a, b) => b.rem - a.rem || a.index - b.index);
+  for (let i = 0; i < deficit; i += 1) {
+    shares[remainders[i].index] += 1;
+  }
+  return shares;
+}
+
+function isTransactionUncategorized(tx: Transaction, validCategoryIds: Set<string>): boolean {
+  if (tx.transferAccountId) return false;
+  if (tx.splits && tx.splits.length > 0) {
+    return tx.splits.some((s) => s.amount <= 0 && (!s.categoryId || !validCategoryIds.has(s.categoryId)));
+  }
+  if (tx.amount <= 0) {
+    return !tx.categoryId || !validCategoryIds.has(tx.categoryId);
+  }
+  return tx.categoryId !== null && !validCategoryIds.has(tx.categoryId);
+}
+
+export interface WorkspaceAccountSummary {
+  budgetTotalCents: number;
+  trackingTotalCents: number;
+  netAccountsCents: number;
+  allAccountsClearedCents: number;
+  allAccountsUnclearedCents: number;
+  allAccountsWorkingCents: number;
+  unreviewedCount: number;
+  uncategorizedCount: number;
+  byAccountId: Record<string, AccountBalances>;
+}
+
+/**
+ * Pure summary of active budget/tracking account balances and triage queue counts.
+ */
+export function computeWorkspaceAccountSummary(
+  state: BudgetState,
+  accountBalances?: Record<string, AccountBalances>,
+): WorkspaceAccountSummary {
+  const balances = accountBalances ?? computeAccountBalances(state);
+  const byAccountId: Record<string, AccountBalances> = {};
+  let budgetTotalCents = 0;
+  let trackingTotalCents = 0;
+  let allAccountsClearedCents = 0;
+  let allAccountsUnclearedCents = 0;
+  let allAccountsWorkingCents = 0;
+
+  for (const acc of state.accounts) {
+    const bal = balances[acc.id] ?? {
+      accountId: acc.id,
+      clearedBalance: 0,
+      unclearedBalance: 0,
+      workingBalance: 0,
+    };
+    byAccountId[acc.id] = bal;
+    if (acc.closed) continue;
+    if (isBudgetAccount(acc)) {
+      budgetTotalCents += bal.workingBalance;
+    } else {
+      trackingTotalCents += bal.workingBalance;
+    }
+    allAccountsClearedCents += bal.clearedBalance;
+    allAccountsUnclearedCents += bal.unclearedBalance;
+    allAccountsWorkingCents += bal.workingBalance;
+  }
+
+  for (const [accId, bal] of Object.entries(balances)) {
+    if (!byAccountId[accId]) {
+      byAccountId[accId] = bal;
+    }
+  }
+
+  const validCategoryIds = new Set(state.categories.map((c) => c.id));
+  let unreviewedCount = 0;
+  let uncategorizedCount = 0;
+  for (const tx of state.transactions) {
+    if (!isTransactionReviewed(tx)) unreviewedCount += 1;
+    if (isTransactionUncategorized(tx, validCategoryIds)) uncategorizedCount += 1;
+  }
+
+  return {
+    budgetTotalCents,
+    trackingTotalCents,
+    netAccountsCents: budgetTotalCents + trackingTotalCents,
+    allAccountsClearedCents,
+    allAccountsUnclearedCents,
+    allAccountsWorkingCents,
+    unreviewedCount,
+    uncategorizedCount,
+    byAccountId,
+  };
+}
+
+export interface BudgetViewGroupMetrics {
+  assignedCents: number;
+  activityCents: number;
+  availableCents: number;
+}
+
+export interface BudgetViewCategoryRowMetrics {
+  schedShortfallCents: number;
+  neededCents: number;
+  poolCents: number;
+  spentOutCents: number;
+  barFillBps: number;
+}
+
+export interface BudgetViewMetrics {
+  totalOverspentCents: number;
+  fundedTargetsCount: number;
+  targetsTotalCount: number;
+  targetsPctBps: number;
+  totalSpentCents: number;
+  envelopeLeftCents: number;
+  spentRibbonBps: number;
+  envRibbonBps: number;
+  rtaRibbonBps: number;
+  groupTotals: Record<string, BudgetViewGroupMetrics>;
+  categoryRows: Record<string, BudgetViewCategoryRowMetrics>;
+}
+
+/**
+ * Pure pre-computed metrics for BudgetView (ribbons, group totals, category progress bars & shortfalls).
+ */
+export function computeBudgetViewMetrics(
+  state: BudgetState,
+  monthData: MonthComputed,
+  selectedMonth: string,
+): BudgetViewMetrics {
+  const catMap = new Map(state.categories.map((c) => [c.id, c]));
+  const totalOverspentCents = monthData.totalOverspentCash + monthData.totalOverspentCredit;
+
+  const regularCatsWithTargets = state.categories.filter((c) => !c.isCreditCardPayment && Boolean(c.target));
+  const targetsTotalCount = regularCatsWithTargets.length;
+  const fundedTargetsCount = regularCatsWithTargets.filter(
+    (c) => (monthData.categories[c.id]?.targetUnderfunded ?? 0) === 0,
+  ).length;
+  const targetsPctBps = targetsTotalCount > 0
+    ? computeBps(fundedTargetsCount, targetsTotalCount)
+    : 10000;
+
+  let totalSpentCents = 0;
+  let envelopeLeftCents = 0;
+  for (const comp of Object.values(monthData.categories)) {
+    const cat = catMap.get(comp.categoryId);
+    if (!cat || cat.isCreditCardPayment) continue;
+    if (comp.activity < 0) totalSpentCents += Math.abs(comp.activity);
+    if (comp.available > 0) envelopeLeftCents += comp.available;
+  }
+
+  const rtaPositiveCents = Math.max(0, monthData.readyToAssign);
+  const [spentRibbonBps, envRibbonBps, rtaRibbonBps] = distributeShareBps(
+    [totalSpentCents, envelopeLeftCents, rtaPositiveCents],
+    10000,
+  );
+
+  const scheduledBillByCatId = new Map<string, ScheduledTransaction>();
+  for (const sc of state.scheduledTransactions ?? []) {
+    if (sc.paused || sc.amount >= 0 || !sc.categoryId) continue;
+    const existing = scheduledBillByCatId.get(sc.categoryId);
+    if (!existing || sc.nextDate < existing.nextDate) {
+      scheduledBillByCatId.set(sc.categoryId, sc);
+    }
+  }
+
+  const groupTotals: Record<string, BudgetViewGroupMetrics> = {};
+  for (const grp of state.categoryGroups) {
+    groupTotals[grp.id] = {
+      assignedCents: 0,
+      activityCents: 0,
+      availableCents: 0,
+    };
+  }
+
+  const categoryRows: Record<string, BudgetViewCategoryRowMetrics> = {};
+  for (const cat of state.categories) {
+    const comp = monthData.categories[cat.id];
+    const assigned = comp?.assigned ?? 0;
+    const activity = comp?.activity ?? 0;
+    const available = comp?.available ?? 0;
+    const carryover = comp?.carryover ?? 0;
+    const targetUnderfunded = comp?.targetUnderfunded ?? 0;
+
+    const grpTotal = groupTotals[cat.groupId];
+    if (grpTotal) {
+      grpTotal.assignedCents += assigned;
+      grpTotal.activityCents += activity;
+      grpTotal.availableCents += available;
+    }
+
+    const linkedSched = scheduledBillByCatId.get(cat.id);
+    const schedInViewedMonth = Boolean(
+      linkedSched && linkedSched.nextDate.slice(0, 7) <= selectedMonth,
+    );
+    const schedAmount = linkedSched ? Math.abs(linkedSched.amount) : 0;
+    const schedShortfallCents = schedInViewedMonth
+      ? Math.max(0, schedAmount - Math.max(0, available))
+      : 0;
+    const neededCents = Math.max(targetUnderfunded, schedShortfallCents);
+
+    const poolCents = Math.max(0, carryover + assigned);
+    const spentOutCents = Math.max(0, -activity);
+    let barFillBps = 0;
+    if (poolCents > 0) {
+      barFillBps = Math.min(10000, Math.max(0, computeBps(spentOutCents, poolCents)));
+    } else if (spentOutCents > 0) {
+      barFillBps = 10000;
+    }
+
+    categoryRows[cat.id] = {
+      schedShortfallCents,
+      neededCents,
+      poolCents,
+      spentOutCents,
+      barFillBps,
+    };
+  }
+
+  return {
+    totalOverspentCents,
+    fundedTargetsCount,
+    targetsTotalCount,
+    targetsPctBps,
+    totalSpentCents,
+    envelopeLeftCents,
+    spentRibbonBps,
+    envRibbonBps,
+    rtaRibbonBps,
+    groupTotals,
+    categoryRows,
+  };
+}
+
+export interface BudgetInspectorMetrics {
+  prevAssignedCents: number;
+  prevSpentCents: number;
+  groupAvailableCents: Record<string, number>;
+}
+
+/**
+ * Pure prior-month comparison and group available totals for BudgetInspector.
+ */
+export function computeBudgetInspectorMetrics(
+  state: BudgetState,
+  allMonths: Record<string, MonthComputed>,
+  selectedMonth: string,
+  selectedCategoryId: string | null,
+): BudgetInspectorMetrics {
+  const prevMonthKey = addMonths(selectedMonth, -1);
+  const prevMonthData = allMonths[prevMonthKey];
+  const currentMonthData = allMonths[selectedMonth];
+  const catMap = new Map(state.categories.map((c) => [c.id, c]));
+  const selectedCat = selectedCategoryId ? catMap.get(selectedCategoryId) ?? null : null;
+
+  let prevAssignedCents = 0;
+  let prevSpentCents = 0;
+  if (selectedCat) {
+    prevAssignedCents = state.assignments[prevMonthKey]?.[selectedCat.id] ?? 0;
+    prevSpentCents = Math.max(0, -(prevMonthData?.categories[selectedCat.id]?.activity ?? 0));
+  } else {
+    for (const v of Object.values(state.assignments[prevMonthKey] ?? {})) {
+      prevAssignedCents += v;
+    }
+    for (const comp of Object.values(prevMonthData?.categories ?? {})) {
+      const catObj = catMap.get(comp.categoryId);
+      if (catObj && !catObj.isCreditCardPayment) {
+        prevSpentCents += Math.max(0, -comp.activity);
+      }
+    }
+  }
+
+  const groupAvailableCents: Record<string, number> = {};
+  for (const grp of state.categoryGroups) {
+    groupAvailableCents[grp.id] = 0;
+  }
+  for (const cat of state.categories) {
+    if (groupAvailableCents[cat.groupId] === undefined) {
+      groupAvailableCents[cat.groupId] = 0;
+    }
+    groupAvailableCents[cat.groupId] += currentMonthData?.categories[cat.id]?.available ?? 0;
+  }
+
+  return {
+    prevAssignedCents,
+    prevSpentCents,
+    groupAvailableCents,
+  };
+}
+
+/**
+ * Pure reconciliation delta check in integer cents.
+ */
+export function computeReconcileDifference(
+  bankBalanceCents: number | null,
+  clearedBalanceCents: number,
+): { diffCents: number; isMatched: boolean } {
+  if (bankBalanceCents === null || !Number.isFinite(bankBalanceCents)) {
+    return { diffCents: 0, isMatched: false };
+  }
+  const diffCents = Math.round(bankBalanceCents) - Math.round(clearedBalanceCents);
+  return {
+    diffCents,
+    isMatched: diffCents === 0,
+  };
+}
+
+export interface ReportsDonutItem {
+  categoryId: string;
+  categoryName: string;
+  groupName: string;
+  amount: number;
+  shareBps: number;
+  color: string;
+}
+
+export interface ReportsSummary {
+  totalSpendingCents: number;
+  spendingItems: Array<SpendingCategorySummary & { shareBps: number }>;
+  donutItems: ReportsDonutItem[];
+  netWorthPoints: MonthlyNetWorthPoint[];
+  latestNetWorthCents: number;
+  latestAssetsCents: number;
+  latestDebtsCents: number;
+  netWorthDeltaCents: number;
+  incomeExpensePoints: MonthlyIncomeExpensePoint[];
+  totalIncomeCents: number;
+  totalExpenseCents: number;
+  netCashFlowCents: number;
+  savingsRateBps: number;
+}
+
+/**
+ * Pure pre-aggregated Reports summary (spending donut with top-6 + reconciled Other,
+ * net worth delta, and income vs expense totals with basis-point savings rate).
+ */
+export function computeReportsSummary(
+  state: BudgetState,
+  months: readonly string[],
+  accountIds?: Set<string>,
+): ReportsSummary {
+  const monthList = [...months];
+  const monthSet = new Set(monthList);
+  const spendingRaw = computeSpendingBreakdown(state, monthSet, accountIds);
+  const itemShares = distributeShareBps(
+    spendingRaw.items.map((item) => item.amount),
+    10000,
+  );
+  const spendingItems = spendingRaw.items.map((item, idx) => ({
+    ...item,
+    shareBps: itemShares[idx] ?? 0,
+  }));
+
+  let donutItems: ReportsDonutItem[];
+  if (spendingItems.length <= 6) {
+    donutItems = spendingItems.map((item) => ({
+      categoryId: item.categoryId,
+      categoryName: item.categoryName,
+      groupName: item.groupName,
+      amount: item.amount,
+      shareBps: item.shareBps,
+      color: item.color,
+    }));
+  } else {
+    const top6 = spendingItems.slice(0, 6);
+    const rest = spendingItems.slice(6);
+    const otherAmount = rest.reduce((s, item) => s + item.amount, 0);
+    const donutShares = distributeShareBps(
+      [...top6.map((item) => item.amount), otherAmount],
+      10000,
+    );
+    donutItems = [
+      ...top6.map((item, idx) => ({
+        categoryId: item.categoryId,
+        categoryName: item.categoryName,
+        groupName: item.groupName,
+        amount: item.amount,
+        shareBps: donutShares[idx] ?? 0,
+        color: item.color,
+      })),
+      {
+        categoryId: '__other__',
+        categoryName: `Other (${rest.length})`,
+        groupName: '',
+        amount: otherAmount,
+        shareBps: donutShares[6] ?? 0,
+        color: '#8E8E93',
+      },
+    ];
+  }
+
+  const netWorthPoints = computeNetWorthHistory(state, monthList, accountIds);
+  const latestNw = netWorthPoints.length > 0 ? netWorthPoints[netWorthPoints.length - 1] : null;
+  const firstNw = netWorthPoints.length > 0 ? netWorthPoints[0] : null;
+
+  const incomeExpensePoints = computeIncomeVsExpense(state, monthList, accountIds);
+  const totalIncomeCents = incomeExpensePoints.reduce((s, p) => s + p.income, 0);
+  const totalExpenseCents = incomeExpensePoints.reduce((s, p) => s + p.expense, 0);
+  const netCashFlowCents = totalIncomeCents - totalExpenseCents;
+  const savingsRateBps = totalIncomeCents > 0
+    ? computeBps(netCashFlowCents, totalIncomeCents)
+    : 0;
+
+  return {
+    totalSpendingCents: spendingRaw.total,
+    spendingItems,
+    donutItems,
+    netWorthPoints,
+    latestNetWorthCents: latestNw?.netWorth ?? 0,
+    latestAssetsCents: latestNw?.assets ?? 0,
+    latestDebtsCents: latestNw?.debts ?? 0,
+    netWorthDeltaCents: latestNw && firstNw ? latestNw.netWorth - firstNw.netWorth : 0,
+    incomeExpensePoints,
+    totalIncomeCents,
+    totalExpenseCents,
+    netCashFlowCents,
+    savingsRateBps,
   };
 }

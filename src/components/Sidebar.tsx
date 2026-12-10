@@ -2,6 +2,7 @@ import React from 'react';
 import {
   BarChart3,
   CalendarClock,
+  Compass,
   CreditCard,
   Landmark,
   Layers,
@@ -14,6 +15,13 @@ import {
   Sun,
   X,
 } from 'lucide-react';
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from '@ui-sdk/react/drawer';
 import { useBudget } from '../store/BudgetContext';
 import { buildPaycheckTimeline } from '../engine/paycheckPlanEngine';
 import { formatCents } from '../utils/format';
@@ -38,6 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   const {
     state,
     accountBalances,
+    accountSummary,
     selectedMonth,
     getPaycheckPlanMonth,
     activeView,
@@ -59,38 +68,39 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   const trackingAccounts = state.accounts.filter((a) => !a.closed && a.includeInBudget === false);
   const closedAccounts = state.accounts.filter((a) => a.closed);
 
-  const budgetTotal = budgetAccounts.reduce((s, a) => s + (accountBalances[a.id]?.workingBalance ?? 0), 0);
-  const trackingTotal = trackingAccounts.reduce((s, a) => s + (accountBalances[a.id]?.workingBalance ?? 0), 0);
-  const netAccountsTotal = budgetTotal + trackingTotal;
-
   const handleNav = (fn: () => void) => {
     fn();
     onCloseMobile();
   };
 
   const nextTheme = THEME_CYCLE[(THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length];
-  let themeIcon = <Monitor className="w-3.5 h-3.5" />;
+  let themeIcon = <Monitor className="w-3.5 h-3.5" aria-hidden="true" />;
   let themeLabel = 'Auto';
   if (theme === 'light') {
-    themeIcon = <Sun className="w-3.5 h-3.5" />;
+    themeIcon = <Sun className="w-3.5 h-3.5" aria-hidden="true" />;
     themeLabel = 'Light';
   } else if (theme === 'dark') {
-    themeIcon = <Moon className="w-3.5 h-3.5" />;
+    themeIcon = <Moon className="w-3.5 h-3.5" aria-hidden="true" />;
     themeLabel = 'Dark';
   }
 
+  const navItemClass = (active: boolean) => (
+    `w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[6px] text-[13.5px] apple-transition ${
+      active
+        ? 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text-primary)] font-semibold'
+        : 'border border-transparent text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
+    }`
+  );
+
   const sidebarContent = (
-    <aside className="flex flex-col h-full w-[266px] shrink-0 bg-[var(--sidebar)] border-r border-[var(--border-subtle)] select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <aside className="flex flex-col h-full w-[232px] shrink-0 bg-[var(--sidebar)] border-r border-[var(--border-subtle)] select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* App Identity */}
       <div className="h-[58px] px-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className="w-7 h-7 rounded-[8px] bg-[var(--ink-cta)] text-[var(--ink-cta-text)] flex items-center justify-center shrink-0"
-            style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.18), inset 0 0.5px 0 rgba(255,255,255,0.22)' }}
-          >
+          <div className="w-7 h-7 rounded-[6px] bg-[var(--ink-cta)] text-[var(--ink-cta-text)] flex items-center justify-center shrink-0">
             <SantanaMark />
           </div>
-          <div className="font-display font-semibold text-[15px] leading-tight text-[var(--text-primary)] truncate">
+          <div className="font-display font-semibold text-[14.5px] leading-tight text-[var(--text-primary)] truncate">
             {state.budgetName}
           </div>
         </div>
@@ -100,46 +110,84 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
           className="lg:hidden p-2 rounded-full text-[var(--text-secondary)] hover:bg-[var(--control-bg)] apple-transition"
           aria-label="Close sidebar"
         >
-          <X className="w-4 h-4" />
+          <X className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
 
       {/* Navigation & Accounts */}
       <div className="flex-1 overflow-y-auto px-3 py-2 space-y-5">
-        {/* 4 Primary Views */}
+        {/* 6 Primary Views */}
         <nav className="space-y-0.5" aria-label="Primary navigation">
           <button
             type="button"
-            onClick={() => handleNav(() => setActiveView('budget'))}
-            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13.5px] apple-transition ${
-              activeView === 'budget'
-                ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)] text-[var(--text-primary)] font-semibold'
-                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
-            }`}
+            onClick={() => handleNav(() => setActiveView('workspace'))}
+            className={navItemClass(activeView === 'workspace')}
           >
-            <Layers
-              className={`w-4 h-4 stroke-[1.8] shrink-0 ${
-                activeView === 'budget' ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'
-              }`}
-            />
-            <span>Budget</span>
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Compass
+                className={`w-4 h-4 stroke-[1.8] shrink-0 ${
+                  activeView === 'workspace' ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>Workspace</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleNav(() => setActiveView('budget'))}
+            className={navItemClass(activeView === 'budget')}
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Layers
+                className={`w-4 h-4 stroke-[1.8] shrink-0 ${
+                  activeView === 'budget' ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>Budget</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleNav(() => openAccountView('all'))}
+            className={navItemClass(activeView === 'account' && activeAccountId === 'all')}
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Landmark
+                className={`w-4 h-4 stroke-[1.8] shrink-0 ${
+                  activeView === 'account' && activeAccountId === 'all'
+                    ? 'text-[var(--text-primary)]'
+                    : 'text-[var(--text-tertiary)]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>Accounts</span>
+            </span>
+            {accountSummary.unreviewedCount > 0 && (
+              <span
+                className="px-1.5 py-0.5 rounded-[4px] bg-[var(--triage-unreviewed-bg)] text-[var(--triage-unreviewed)] font-mono-num text-[11px] font-semibold"
+                aria-label={`${accountSummary.unreviewedCount} unreviewed`}
+              >
+                {accountSummary.unreviewedCount}
+              </span>
+            )}
           </button>
 
           <button
             type="button"
             data-testid="nav-real-cash"
             onClick={() => handleNav(() => setActiveView('cash'))}
-            className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[10px] text-[13.5px] apple-transition ${
-              activeView === 'cash'
-                ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)] text-[var(--text-primary)] font-semibold'
-                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
-            }`}
+            className={navItemClass(activeView === 'cash')}
           >
             <span className="flex items-center gap-2.5 min-w-0">
               <CalendarClock
                 className={`w-4 h-4 stroke-[1.8] shrink-0 ${
                   activeView === 'cash' ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'
                 }`}
+                aria-hidden="true"
               />
               <span>Paycheck</span>
             </span>
@@ -154,42 +202,40 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
           <button
             type="button"
             onClick={() => handleNav(() => setActiveView('reports'))}
-            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13.5px] apple-transition ${
-              activeView === 'reports'
-                ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)] text-[var(--text-primary)] font-semibold'
-                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
-            }`}
+            className={navItemClass(activeView === 'reports')}
           >
-            <BarChart3
-              className={`w-4 h-4 stroke-[1.8] shrink-0 ${
-                activeView === 'reports' ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'
-              }`}
-            />
-            <span>Reports</span>
+            <span className="flex items-center gap-2.5 min-w-0">
+              <BarChart3
+                className={`w-4 h-4 stroke-[1.8] shrink-0 ${
+                  activeView === 'reports' ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>Reports</span>
+            </span>
           </button>
 
           <button
             type="button"
             data-testid="nav-bot-mode"
             onClick={() => handleNav(() => setActiveView('bot'))}
-            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13.5px] apple-transition ${
-              activeView === 'bot'
-                ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)] text-[var(--text-primary)] font-semibold'
-                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
-            }`}
+            className={navItemClass(activeView === 'bot')}
           >
-            <Sparkles
-              className={`w-4 h-4 stroke-[1.8] shrink-0 ${
-                activeView === 'bot' ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'
-              }`}
-            />
-            <span>Assistant</span>
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Sparkles
+                className={`w-4 h-4 stroke-[1.8] shrink-0 ${
+                  activeView === 'bot' ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>Assistant</span>
+            </span>
           </button>
         </nav>
 
         {/* Accounts Section */}
         <div className="pt-3 border-t border-[var(--border-subtle)] space-y-3">
-          <div className="px-3 flex items-center justify-between">
+          <div className="px-2.5 flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
               Accounts
             </span>
@@ -198,36 +244,36 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
               onClick={() => handleNav(() => setIsAddAccountOpen(true))}
               aria-label="Add Account"
               title="Add Account"
-              className="p-1 -mr-1 rounded-md text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition"
+              className="p-1 -mr-1 rounded-[4px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition"
             >
-              <Plus className="w-3.5 h-3.5 stroke-[2]" />
+              <Plus className="w-3.5 h-3.5 stroke-[2]" aria-hidden="true" />
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => handleNav(() => openAccountView('all'))}
-            className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-[9px] text-[13px] apple-transition ${
+            className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[6px] text-[13px] apple-transition ${
               activeView === 'account' && activeAccountId === 'all'
-                ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)] text-[var(--text-primary)] font-semibold'
-                : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
+                ? 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text-primary)] font-semibold'
+                : 'border border-transparent text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)]'
             }`}
           >
             <span className="flex items-center gap-2 min-w-0">
-              <Landmark className="w-3.5 h-3.5 stroke-[1.8] text-[var(--text-tertiary)] shrink-0" />
+              <Landmark className="w-3.5 h-3.5 stroke-[1.8] text-[var(--text-tertiary)] shrink-0" aria-hidden="true" />
               <span className="truncate">All Accounts</span>
             </span>
-            <span className="font-mono-num text-[12.5px] shrink-0 text-[var(--text-secondary)]">
-              {formatCents(netAccountsTotal)}
+            <span className="font-mono-num text-[12px] shrink-0 text-[var(--text-secondary)]">
+              {formatCents(accountSummary.netAccountsCents)}
             </span>
           </button>
 
           {/* Budget Accounts */}
           {budgetAccounts.length > 0 && (
             <div>
-              <div className="px-3 mb-1 flex items-center justify-between text-[11.5px] font-medium text-[var(--text-tertiary)]">
+              <div className="px-2.5 mb-1 flex items-center justify-between text-[11.5px] font-medium text-[var(--text-tertiary)]">
                 <span>Budget</span>
-                <span className="font-mono-num">{formatCents(budgetTotal)}</span>
+                <span className="font-mono-num">{formatCents(accountSummary.budgetTotalCents)}</span>
               </div>
               <div className="space-y-0.5">
                 {budgetAccounts.map((acc) => {
@@ -239,16 +285,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                   return (
                     <div
                       key={acc.id}
-                      className={`group/acc flex items-center gap-0.5 rounded-[8px] apple-transition ${
+                      className={`group/acc flex items-center gap-0.5 rounded-[6px] apple-transition ${
                         isSelected
-                          ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)]'
-                          : 'hover:bg-[var(--row-hover)]'
+                          ? 'bg-[var(--surface)] border border-[var(--border)]'
+                          : 'border border-transparent hover:bg-[var(--row-hover)]'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => handleNav(() => openAccountView(acc.id))}
-                        className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 pl-2.5 pr-2 py-1.5 text-[12.5px] apple-transition ${
+                        className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 pl-2.5 pr-1.5 py-1.5 text-[12.5px] apple-transition ${
                           isSelected
                             ? 'text-[var(--text-primary)] font-semibold'
                             : 'text-[var(--text-primary)]/85'
@@ -256,13 +302,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                       >
                         <span className="flex items-center gap-2 min-w-0 truncate">
                           {acc.type === 'credit' ? (
-                            <CreditCard className="w-3.5 h-3.5 shrink-0 text-[var(--text-tertiary)]" />
+                            <CreditCard className="w-3.5 h-3.5 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
                           ) : (
-                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--positive)] shrink-0" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--positive)] shrink-0" aria-hidden="true" />
                           )}
                           <span className="truncate">{acc.name}</span>
                         </span>
-                        <span className={`font-mono-num text-[12.5px] shrink-0 ${balClass}`}>
+                        <span className={`font-mono-num text-[12px] shrink-0 ${balClass}`}>
                           {formatCents(bal)}
                         </span>
                       </button>
@@ -271,9 +317,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                         onClick={() => handleNav(() => setEditingAccountId(acc.id))}
                         aria-label={`Edit ${acc.name}`}
                         title={`Edit ${acc.name}`}
-                        className="inline-flex lg:hidden lg:group-hover/acc:inline-flex lg:group-focus-within/acc:inline-flex p-1.5 mr-1 rounded-[6px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
+                        className="inline-flex lg:hidden lg:group-hover/acc:inline-flex lg:group-focus-within/acc:inline-flex p-1.5 mr-1 rounded-[4px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
                       >
-                        <Pencil className="w-3 h-3" />
+                        <Pencil className="w-3 h-3" aria-hidden="true" />
                       </button>
                     </div>
                   );
@@ -285,9 +331,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
           {/* Off-Budget Accounts */}
           {trackingAccounts.length > 0 && (
             <div>
-              <div className="px-3 mb-1 flex items-center justify-between text-[11.5px] font-medium text-[var(--text-tertiary)]">
+              <div className="px-2.5 mb-1 flex items-center justify-between text-[11.5px] font-medium text-[var(--text-tertiary)]">
                 <span>Off-Budget</span>
-                <span className="font-mono-num">{formatCents(trackingTotal)}</span>
+                <span className="font-mono-num">{formatCents(accountSummary.trackingTotalCents)}</span>
               </div>
               <div className="space-y-0.5">
                 {trackingAccounts.map((acc) => {
@@ -296,16 +342,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                   return (
                     <div
                       key={acc.id}
-                      className={`group/acc flex items-center gap-0.5 rounded-[8px] apple-transition ${
+                      className={`group/acc flex items-center gap-0.5 rounded-[6px] apple-transition ${
                         isSelected
-                          ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)]'
-                          : 'hover:bg-[var(--row-hover)]'
+                          ? 'bg-[var(--surface)] border border-[var(--border)]'
+                          : 'border border-transparent hover:bg-[var(--row-hover)]'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => handleNav(() => openAccountView(acc.id))}
-                        className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 pl-2.5 pr-2 py-1.5 text-[12.5px] apple-transition ${
+                        className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 pl-2.5 pr-1.5 py-1.5 text-[12.5px] apple-transition ${
                           isSelected
                             ? 'text-[var(--text-primary)] font-semibold'
                             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -313,13 +359,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                       >
                         <span className="flex items-center gap-2 min-w-0 truncate">
                           {acc.type === 'credit' ? (
-                            <CreditCard className="w-3.5 h-3.5 shrink-0 text-[var(--text-tertiary)]" />
+                            <CreditCard className="w-3.5 h-3.5 shrink-0 text-[var(--text-tertiary)]" aria-hidden="true" />
                           ) : (
-                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--text-tertiary)] shrink-0" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--text-tertiary)] shrink-0" aria-hidden="true" />
                           )}
                           <span className="truncate">{acc.name}</span>
                         </span>
-                        <span className="font-mono-num text-[12.5px] shrink-0 text-[var(--text-secondary)]">
+                        <span className="font-mono-num text-[12px] shrink-0 text-[var(--text-secondary)]">
                           {formatCents(bal)}
                         </span>
                       </button>
@@ -328,9 +374,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                         onClick={() => handleNav(() => setEditingAccountId(acc.id))}
                         aria-label={`Edit ${acc.name}`}
                         title={`Edit ${acc.name}`}
-                        className="inline-flex lg:hidden lg:group-hover/acc:inline-flex lg:group-focus-within/acc:inline-flex p-1.5 mr-1 rounded-[6px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
+                        className="inline-flex lg:hidden lg:group-hover/acc:inline-flex lg:group-focus-within/acc:inline-flex p-1.5 mr-1 rounded-[4px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
                       >
-                        <Pencil className="w-3 h-3" />
+                        <Pencil className="w-3 h-3" aria-hidden="true" />
                       </button>
                     </div>
                   );
@@ -342,7 +388,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
           {/* Closed Accounts */}
           {closedAccounts.length > 0 && (
             <div>
-              <div className="px-3 mb-1 text-[11.5px] font-medium text-[var(--text-tertiary)]">
+              <div className="px-2.5 mb-1 text-[11.5px] font-medium text-[var(--text-tertiary)]">
                 Closed
               </div>
               <div className="space-y-0.5">
@@ -351,16 +397,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                   return (
                     <div
                       key={acc.id}
-                      className={`group/acc flex items-center gap-0.5 rounded-[8px] apple-transition ${
+                      className={`group/acc flex items-center gap-0.5 rounded-[6px] apple-transition ${
                         isSelected
-                          ? 'bg-[var(--surface)] shadow-[var(--shadow-pill)]'
-                          : 'hover:bg-[var(--row-hover)]'
+                          ? 'bg-[var(--surface)] border border-[var(--border)]'
+                          : 'border border-transparent hover:bg-[var(--row-hover)]'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => handleNav(() => openAccountView(acc.id))}
-                        className="flex-1 min-w-0 flex items-center justify-between gap-2 pl-3 pr-1.5 py-1.5 text-[12.5px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] apple-transition"
+                        className="flex-1 min-w-0 flex items-center justify-between gap-2 pl-2.5 pr-1.5 py-1.5 text-[12.5px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] apple-transition"
                       >
                         <span className="truncate">{acc.name}</span>
                       </button>
@@ -369,9 +415,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                         onClick={() => handleNav(() => setEditingAccountId(acc.id))}
                         aria-label={`Edit ${acc.name}`}
                         title={`Edit ${acc.name}`}
-                        className="opacity-70 lg:opacity-0 lg:group-hover/acc:opacity-100 focus:opacity-100 p-1.5 mr-1 rounded-[6px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
+                        className="opacity-70 lg:opacity-0 lg:group-hover/acc:opacity-100 focus:opacity-100 p-1.5 mr-1 rounded-[4px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
                       >
-                        <Pencil className="w-3 h-3" />
+                        <Pencil className="w-3 h-3" aria-hidden="true" />
                       </button>
                     </div>
                   );
@@ -382,14 +428,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
         </div>
       </div>
 
-      {/* Single Clean Footer Row */}
+      {/* Footer Utility Row */}
       <div className="px-3 py-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => handleNav(() => setIsSettingsOpen(true))}
-          className="flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)] apple-transition"
+          className="flex items-center gap-2 px-2.5 py-1.5 rounded-[6px] text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--row-hover)] apple-transition"
         >
-          <Settings className="w-3.5 h-3.5" />
+          <Settings className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Settings</span>
         </button>
 
@@ -398,7 +444,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
           onClick={() => setTheme(nextTheme)}
           aria-label={`Appearance: ${themeLabel}. Switch theme`}
           title={`Theme: ${themeLabel} (click to switch)`}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition"
         >
           {themeIcon}
           <span>{themeLabel}</span>
@@ -411,17 +457,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
     <>
       <div className="hidden lg:block h-full">{sidebarContent}</div>
 
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <button
-            type="button"
-            aria-label="Close navigation menu"
-            className="fixed inset-0 bg-black/35 dark:bg-black/60 backdrop-blur-sm cursor-default"
-            onClick={onCloseMobile}
-          />
-          <div className="relative z-10 h-full">{sidebarContent}</div>
-        </div>
-      )}
+      <Drawer
+        open={mobileOpen}
+        onOpenChange={(open) => {
+          if (!open) onCloseMobile();
+        }}
+        side="left"
+        preventEdgeSwipe
+      >
+        <DrawerBackdrop className="fixed inset-0 z-50 bg-black/35 dark:bg-black/60 backdrop-blur-xs transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0 lg:hidden" />
+        <DrawerContent className="fixed inset-y-0 left-0 z-50 w-[232px] max-w-[85vw] bg-[var(--sidebar)] border-r border-[var(--border)] outline-none flex flex-col lg:hidden">
+          <DrawerTitle className="sr-only">Workspace navigation</DrawerTitle>
+          <DrawerDescription className="sr-only">
+            Switch views, accounts, and settings
+          </DrawerDescription>
+          {sidebarContent}
+        </DrawerContent>
+      </Drawer>
     </>
   );
 };

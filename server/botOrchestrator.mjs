@@ -9,6 +9,93 @@ const OPENAI_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'get_workspace_snapshot',
+      description: 'Compute verified workspace KPI metrics (Safe-to-Spend, Unreviewed Triage, Cash Runway, Payday Cushion) and prioritized proactive Action Cards.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_cash_flow_map',
+      description: 'Compute exact monthly allocation and spending routing across Needs, Bills, Savings, and Discretionary buckets with integer basis-point shares summing to 10000.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'triage_transactions',
+      description: 'Retrieve deterministic transaction triage rows and summary counts (unreviewed, uncategorized, inflows, outflows, net).',
+      parameters: {
+        type: 'object',
+        properties: {
+          status: {
+            type: 'string',
+            enum: ['all', 'unreviewed', 'uncategorized', 'uncleared', 'cleared', 'reconciled'],
+            description: 'Triage filter status. Defaults to "unreviewed".',
+          },
+          limit: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 100,
+            description: 'Maximum rows to include in the table. Defaults to 12.',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'drill_down_metric',
+      description: 'Produce a reconciled line-item drill-down drawer payload whose items sum strictly to parentTotalCents.',
+      parameters: {
+        type: 'object',
+        properties: {
+          scope: {
+            type: 'string',
+            enum: [
+              'category',
+              'tier_bucket',
+              'month_spending',
+              'upcoming_bills',
+              'unreviewed_transactions',
+              'recurring_merchant',
+              'cash_runway',
+              'credit_cards',
+            ],
+            description: 'Drill-down scope to inspect.',
+          },
+          title: {
+            type: 'string',
+            description: 'Optional human-readable title for the drill-down drawer.',
+          },
+          categoryId: {
+            type: 'string',
+            description: 'Category ID when scope is "category".',
+          },
+          bucket: {
+            type: 'string',
+            enum: ['needs', 'bills', 'savings', 'discretionary'],
+            description: 'Cash-flow bucket when scope is "tier_bucket".',
+          },
+          accountId: {
+            type: 'string',
+            description: 'Optional account ID filter.',
+          },
+          merchant: {
+            type: 'string',
+            description: 'Merchant name when scope is "recurring_merchant".',
+          },
+        },
+        required: ['scope'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'get_monthly_summary',
       description: 'Compute verified total spending vs 3-month average, 4-month trend, and top flex envelope for the selected month.',
       parameters: { type: 'object', properties: {} },
@@ -59,24 +146,44 @@ const OPENAI_TOOLS = [
     type: 'function',
     function: {
       name: 'simulate_what_if',
-      description: 'Simulate the paycheck runway and category impact of an extra one-time spend amount in integer cents.',
+      description: 'Simulate category percentage cuts, monthly income changes, or one-time spend impacts on cash runway and pre-payday cushion.',
       parameters: {
         type: 'object',
         properties: {
+          mode: {
+            type: 'string',
+            enum: ['category_pct_cut', 'income_delta', 'one_time_spend'],
+            description: 'Simulation mode. Omit for legacy one-time spend mode.',
+          },
+          cutBps: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 10000,
+            description: 'Percentage cut in basis points (10000 = 100%, 1500 = 15%) when mode is "category_pct_cut".',
+          },
+          monthlyIncomeDeltaCents: {
+            type: 'integer',
+            description: 'Signed monthly income change in integer cents (e.g. 50000 for +$500) when mode is "income_delta".',
+          },
+          oneTimeSpendCents: {
+            type: 'integer',
+            minimum: 0,
+            description: 'One-time spend amount in integer cents when mode is "one_time_spend".',
+          },
           amountCents: {
             type: 'integer',
-            description: 'Planned extra spend in integer cents (e.g. 40000 for $400).',
+            minimum: 1,
+            description: 'Planned extra spend in integer cents (e.g. 40000 for $400) for one-time spend.',
           },
           scenarioLabel: {
             type: 'string',
-            description: 'Short label for the scenario, e.g. "Weekend trip" or "Car repair".',
+            description: 'Short label for the scenario, e.g. "Cut dining 15%" or "Weekend trip".',
           },
           categoryQuery: {
             type: 'string',
-            description: 'Optional budget category name such as "Dining" or "Vacation".',
+            description: 'Optional budget category name such as "Dining" or "Groceries".',
           },
         },
-        required: ['amountCents'],
       },
     },
   },
@@ -84,9 +191,10 @@ const OPENAI_TOOLS = [
 
 const SYSTEM_PROMPT = [
   'You are the Santana Budget SDUI Intent & Data Router.',
-  'Never calculate totals, balances, or percentages yourself. Always call one of the provided tools first to get verified data and pre-validated suggestedBlocks.',
-  'Respond with ONLY a valid JSON object of the form {"blocks": [...]} containing 1 short narrative text block ({type:"text",content:"..."}) and 1-2 UI blocks copied from the tool output (never alter any numeric props).',
-  'Allowed UI block components (version: 1): kpi_delta, envelope_bar, mini_trend, tx_slice, rebalance_action, what_if_sim.',
+  'Never calculate totals, balances, percentages, basis points, or projections yourself. Always call one of the provided tools first to get verified data and pre-validated suggestedBlocks.',
+  'Respond with ONLY a valid JSON object of the form {"blocks": [...]} containing 1 short narrative text block ({type:"text",content:"..."}) and 1-4 UI blocks copied verbatim from tool suggestedBlocks.',
+  'Never invent, recalculate, or modify any integer *Cents, *Bps, or itemsSumCents/parentTotalCents fields; copy tool suggestedBlocks verbatim.',
+  'Allowed UI block components (version: 1): action_card, cash_flow_map, metric_block, transaction_triage_table, drill_down_drawer, what_if_simulator, kpi_delta, envelope_bar, mini_trend, tx_slice, rebalance_action, what_if_sim.',
 ].join('\n');
 
 export function getBotConfig() {

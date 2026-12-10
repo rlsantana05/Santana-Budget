@@ -70,6 +70,7 @@ export interface TransactionRecord {
   transferAccountId?: string | null;
   /** Cash swept from envelope when a credit card purchase is funded. */
   cashSweptCents: number;
+  reviewed?: boolean;
 }
 
 export interface AccountSummary {
@@ -215,6 +216,7 @@ export interface StoreTransaction {
   memo: string;
   amount: number;
   cleared: 'uncleared' | 'cleared' | 'reconciled' | string;
+  reviewed?: boolean | null;
   transferAccountId?: string | null;
   transferTransactionId?: string | null;
   splits?: StoreTransactionSplit[] | null;
@@ -276,6 +278,7 @@ export interface PersistedTransactionRow {
   memo: string;
   amount: number;
   cleared: 'uncleared' | 'cleared' | 'reconciled';
+  reviewed?: boolean | null;
   transfer_account_id: string | null;
   transfer_transaction_id: string | null;
   splits: null;
@@ -902,6 +905,9 @@ export function mapStoreTransactionToRecord(
   const occurredAt =
     tx.occurredAt ||
     `${tx.date}T12:00:00.000Z`;
+  const reviewed = tx.reviewed !== null && tx.reviewed !== undefined
+    ? Boolean(tx.reviewed)
+    : undefined;
   return {
     transactionId: tx.id,
     idempotencyKey: tx.idempotencyKey || `legacy_${tx.id}`,
@@ -915,6 +921,7 @@ export function mapStoreTransactionToRecord(
     linkedBillId: tx.linkedBillId ?? null,
     transferAccountId: tx.transferAccountId ?? null,
     cashSweptCents: tx.cashSweptCents ?? 0,
+    ...(reviewed !== undefined ? { reviewed } : {}),
   };
 }
 
@@ -1019,6 +1026,7 @@ export function prepareLogTransaction(
     memo: noteText,
     amount: signedAmountCents,
     cleared: 'uncleared',
+    reviewed: false,
     transferAccountId,
     transferTransactionId: mirrorTxId,
     idempotencyKey: input.idempotencyKey,
@@ -1041,6 +1049,7 @@ export function prepareLogTransaction(
       memo: noteText,
       amount: signedAmountCents,
       cleared: 'uncleared',
+      reviewed: false,
       transfer_account_id: transferAccountId,
       transfer_transaction_id: mirrorTxId,
       splits: null,
@@ -1062,6 +1071,7 @@ export function prepareLogTransaction(
       memo: noteText,
       amount: -signedAmountCents,
       cleared: 'uncleared',
+      reviewed: false,
       transferAccountId: account.id,
       transferTransactionId: txId,
       idempotencyKey: mirrorIdempotencyKey,
@@ -1082,6 +1092,7 @@ export function prepareLogTransaction(
         memo: noteText,
         amount: -signedAmountCents,
         cleared: 'uncleared',
+        reviewed: false,
         transfer_account_id: account.id,
         transfer_transaction_id: txId,
         splits: null,

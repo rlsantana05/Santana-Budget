@@ -29,6 +29,30 @@ export function formatCentsPlain(cents: number): string {
 }
 
 /**
+ * Format integer basis points (10000 = 100.00%) for human display, e.g. 1525 -> "15.3%".
+ */
+export function formatBps(
+  bps: number,
+  options?: { signed?: boolean; decimals?: number },
+): string {
+  const safe = Number.isFinite(bps) ? Math.round(bps) : 0;
+  const decimals = options?.decimals ?? (safe % 100 === 0 ? 0 : 1);
+  const pct = (Math.abs(safe) / 100).toFixed(decimals);
+  if (safe < 0) return `-${pct}%`;
+  if (options?.signed && safe > 0) return `+${pct}%`;
+  return `${pct}%`;
+}
+
+/**
+ * Convert integer basis points (clamped 0..10000) to an unsigned CSS width/left percentage string.
+ */
+export function bpsToCssPercent(bps: number): string {
+  const safe = Number.isFinite(bps) ? Math.round(bps) : 0;
+  const clamped = Math.max(0, Math.min(10000, safe));
+  return `${(clamped / 100).toFixed(2)}%`;
+}
+
+/**
  * Pure recursive-descent arithmetic evaluator supporting +, -, *, /, and parentheses.
  * Avoids Function/eval so strict CSP and @typescript-eslint/no-implied-eval stay clean.
  */

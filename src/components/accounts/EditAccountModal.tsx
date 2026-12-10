@@ -1,13 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@ui-sdk/react/dialog';
-import {
   Archive,
   CreditCard,
   Landmark,
@@ -17,11 +9,16 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
+import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
 import { useBudget } from '../../store/BudgetContext';
 import { confirmAction } from '../ConfirmDialog';
 import { getDefaultSafetyCushion } from '../../engine/cashFlowEngine';
 import type { Account, AccountType } from '../../types/budget';
 import { evaluateCurrencyExpression, formatCentsPlain } from '../../utils/format';
+import {
+  AppDialog, DialogClose, DialogDescription, DialogTitle,
+} from '../ui/AppDialog';
 
 export const EditAccountModal: React.FC = () => {
   const { state, editingAccountId, setEditingAccountId } = useBudget();
@@ -30,26 +27,21 @@ export const EditAccountModal: React.FC = () => {
     : null;
 
   return (
-    <Dialog
+    <AppDialog
       open={Boolean(account)}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) setEditingAccountId(null);
       }}
+      contentClassName=""
     >
-      <DialogBackdrop className="fixed inset-0 z-50 bg-black/35 dark:bg-black/65 backdrop-blur-md transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0" />
-      <DialogContent
-        className="fixed inset-x-0 bottom-0 sm:inset-0 sm:m-auto h-fit max-h-[88dvh] flex flex-col w-full sm:w-[calc(100%-2rem)] sm:max-w-md rounded-t-[26px] sm:rounded-[22px] bg-[var(--surface)] border-t sm:border border-[var(--border)] overflow-hidden text-[var(--text-primary)] outline-none transition-[opacity,transform] duration-150 data-starting-style:opacity-0 data-starting-style:translate-y-4 sm:data-starting-style:translate-y-0 sm:data-starting-style:scale-95 data-ending-style:opacity-0 data-ending-style:translate-y-4 sm:data-ending-style:translate-y-0 sm:data-ending-style:scale-95"
-        style={{ boxShadow: 'var(--shadow-sheet)' }}
-      >
-        {account && (
-          <EditAccountForm
-            key={account.id}
-            account={account}
-            onClose={() => setEditingAccountId(null)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+      {account && (
+        <EditAccountForm
+          key={account.id}
+          account={account}
+          onClose={() => setEditingAccountId(null)}
+        />
+      )}
+    </AppDialog>
   );
 };
 
@@ -71,10 +63,10 @@ const EditAccountForm: React.FC<EditAccountFormProps> = ({ account, onClose }) =
   const [error, setError] = useState('');
 
   const accountTypes: { id: AccountType; label: string; icon: React.ReactNode }[] = [
-    { id: 'checking', label: 'Checking', icon: <Landmark className="w-4 h-4" /> },
-    { id: 'savings', label: 'Savings', icon: <PiggyBank className="w-4 h-4" /> },
-    { id: 'cash', label: 'Cash', icon: <Wallet className="w-4 h-4" /> },
-    { id: 'credit', label: 'Credit Card', icon: <CreditCard className="w-4 h-4" /> },
+    { id: 'checking', label: 'Checking', icon: <Landmark className="w-4 h-4" aria-hidden="true" /> },
+    { id: 'savings', label: 'Savings', icon: <PiggyBank className="w-4 h-4" aria-hidden="true" /> },
+    { id: 'cash', label: 'Cash', icon: <Wallet className="w-4 h-4" aria-hidden="true" /> },
+    { id: 'credit', label: 'Credit Card', icon: <CreditCard className="w-4 h-4" aria-hidden="true" /> },
   ];
 
   const txCount = state.transactions.filter((t) => t.accountId === account.id).length;
@@ -137,7 +129,7 @@ const EditAccountForm: React.FC<EditAccountFormProps> = ({ account, onClose }) =
             aria-label="Close"
             className="p-2 rounded-full text-[var(--text-secondary)] hover:bg-[var(--control-bg)] apple-transition"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </DialogClose>
         </div>
       </div>
@@ -160,7 +152,7 @@ const EditAccountForm: React.FC<EditAccountFormProps> = ({ account, onClose }) =
                 setName(e.target.value);
                 setError('');
               }}
-              className="w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--surface-nested)] border border-[var(--border)] text-[13.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 apple-transition"
+              className="w-full px-3.5 py-2.5 rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border)] text-[13.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] apple-transition"
             />
           </div>
 
@@ -174,7 +166,7 @@ const EditAccountForm: React.FC<EditAccountFormProps> = ({ account, onClose }) =
                   key={item.id}
                   type="button"
                   onClick={() => setType(item.id)}
-                  className={`flex items-center gap-2 px-3.5 py-2.5 rounded-[13px] border text-[13px] font-medium apple-transition ${
+                  className={`flex items-center gap-2 px-3.5 py-2.5 rounded-[6px] border text-[13px] font-medium apple-transition ${
                     type === item.id
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'border-[var(--border)] bg-[var(--surface-nested)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
@@ -186,97 +178,86 @@ const EditAccountForm: React.FC<EditAccountFormProps> = ({ account, onClose }) =
               ))}
             </div>
             {type === 'credit' && account.type !== 'credit' && (
-            <p className="text-[11.5px] text-[var(--text-secondary)] mt-1.5 leading-relaxed">
-              A paired
-              {' '}
-              <strong>Credit Card Payment</strong>
-              {' '}
-              line will be linked in your budget automatically.
-            </p>
+              <p className="text-[11.5px] text-[var(--text-secondary)] mt-1.5 leading-relaxed">
+                A paired
+                {' '}
+                <strong>Credit Card Payment</strong>
+                {' '}
+                line will be linked in your budget automatically.
+              </p>
             )}
           </div>
 
-          <div className="rounded-[14px] bg-[var(--surface-nested)] p-3.5 space-y-3">
-            <div className="flex items-start justify-between gap-3">
+          <div className="rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] p-3.5 space-y-3">
+            <Field className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                <FieldLabel className="text-[13px] font-medium text-[var(--text-primary)] cursor-pointer">
                   Include in Monthly Budget
-                </div>
-                <p className="text-[11.5px] text-[var(--text-tertiary)] mt-0.5 leading-relaxed">
+                </FieldLabel>
+                <FieldDescription className="text-[11.5px] text-[var(--text-tertiary)] mt-0.5 leading-relaxed">
                   On = its cash is part of Cash to Plan. Off = tracked under Accounts &amp; Reports only.
-                </p>
+                </FieldDescription>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={includeInBudget}
-                aria-label="Include in Monthly Budget"
-                onClick={() => setIncludeInBudget((v) => !v)}
-                className={`shrink-0 px-3 py-1.5 rounded-full text-[12px] font-semibold apple-transition ${
-                  includeInBudget
-                    ? 'bg-[var(--positive-bg)] text-[var(--positive)]'
-                    : 'bg-[var(--control-bg)] text-[var(--text-secondary)]'
-                }`}
+              <Switch
+                checked={includeInBudget}
+                onCheckedChange={(checked) => setIncludeInBudget(Boolean(checked))}
+                className="shrink-0 w-10 h-6 rounded-full bg-[var(--control-bg)] data-checked:bg-[var(--accent)] p-0.5 flex items-center cursor-pointer apple-transition"
               >
-                {includeInBudget ? 'In Budget' : 'Off Budget'}
-              </button>
-            </div>
+                <SwitchThumb className="w-5 h-5 rounded-full bg-white shadow-[var(--shadow-pill)] translate-x-0 data-checked:translate-x-4 apple-transition" />
+              </Switch>
+            </Field>
 
             {type !== 'credit' && (
-            <div className="pt-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <label
-                  htmlFor="edit-account-buffer"
-                  className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)]"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--positive)] shrink-0" />
-                  <span>Safety Buffer</span>
-                </label>
-                <p className="text-[11.5px] text-[var(--text-tertiary)] mt-0.5 leading-relaxed">
-                  Minimum balance floor before Overdraft Radar alerts you.
-                </p>
+              <div className="pt-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <label
+                    htmlFor="edit-account-buffer"
+                    className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)]"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--positive)] shrink-0" aria-hidden="true" />
+                    <span>Safety Buffer</span>
+                  </label>
+                  <p className="text-[11.5px] text-[var(--text-tertiary)] mt-0.5 leading-relaxed">
+                    Minimum balance floor before Overdraft Radar alerts you.
+                  </p>
+                </div>
+                <div className="relative w-28 shrink-0">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] font-mono-num text-[13px]">
+                    $
+                  </span>
+                  <input
+                    id="edit-account-buffer"
+                    type="text"
+                    inputMode="decimal"
+                    value={safetyBufferStr}
+                    onChange={(e) => {
+                      setSafetyBufferStr(e.target.value);
+                      setError('');
+                    }}
+                    className="w-full pl-6 pr-2.5 py-1.5 rounded-[6px] bg-[var(--surface)] border border-[var(--border-strong)] font-mono-num text-[13px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
               </div>
-              <div className="relative w-28 shrink-0">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] font-mono-num text-[13px]">
-                  $
-                </span>
-                <input
-                  id="edit-account-buffer"
-                  type="text"
-                  inputMode="decimal"
-                  value={safetyBufferStr}
-                  onChange={(e) => {
-                    setSafetyBufferStr(e.target.value);
-                    setError('');
-                  }}
-                  className="w-full pl-6 pr-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border-strong)] font-mono-num text-[13px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
-                />
-              </div>
-            </div>
             )}
 
-            <div className="pt-2.5 border-t border-[var(--border-subtle)] flex items-start justify-between gap-3">
+            <Field className="pt-2.5 border-t border-[var(--border-subtle)] flex items-start justify-between gap-3">
               <div>
-                <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)]">
-                  <Archive className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
+                <FieldLabel className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)] cursor-pointer">
+                  <Archive className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" aria-hidden="true" />
                   <span>{closed ? 'Reopen Account' : 'Close Account'}</span>
-                </div>
-                <p className="text-[11.5px] text-[var(--text-tertiary)] mt-0.5 leading-relaxed">
+                </FieldLabel>
+                <FieldDescription className="text-[11.5px] text-[var(--text-tertiary)] mt-0.5 leading-relaxed">
                   Closed accounts keep all past transactions but hide from active totals.
-                </p>
+                </FieldDescription>
               </div>
-              <button
-                type="button"
-                onClick={() => setClosed((v) => !v)}
-                className={`shrink-0 px-3 py-1.5 rounded-full text-[12px] font-semibold apple-transition ${
-                  closed
-                    ? 'bg-[var(--warning-bg)] text-[var(--warning)]'
-                    : 'bg-[var(--control-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
+              <Switch
+                checked={closed}
+                onCheckedChange={(checked) => setClosed(Boolean(checked))}
+                className="shrink-0 w-10 h-6 rounded-full bg-[var(--control-bg)] data-checked:bg-[var(--warning)] p-0.5 flex items-center cursor-pointer apple-transition"
               >
-                {closed ? 'Closed' : 'Active'}
-              </button>
-            </div>
+                <SwitchThumb className="w-5 h-5 rounded-full bg-white shadow-[var(--shadow-pill)] translate-x-0 data-checked:translate-x-4 apple-transition" />
+              </Switch>
+            </Field>
           </div>
 
           {error && <p className="text-[12px] text-[var(--danger)]">{error}</p>}
@@ -288,7 +269,7 @@ const EditAccountForm: React.FC<EditAccountFormProps> = ({ account, onClose }) =
             onClick={handleDelete}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-[12.5px] font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] apple-transition"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Delete</span>
           </button>
 
@@ -298,7 +279,7 @@ const EditAccountForm: React.FC<EditAccountFormProps> = ({ account, onClose }) =
             </DialogClose>
             <button
               type="submit"
-              className="px-5 py-2 rounded-full text-[13px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:scale-[0.98] apple-transition"
+              className="cta-primary px-5 py-2 rounded-full text-[13px] font-semibold active:scale-[0.98] apple-transition"
             >
               Save Changes
             </button>

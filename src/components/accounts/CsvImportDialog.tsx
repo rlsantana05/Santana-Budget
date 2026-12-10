@@ -1,15 +1,16 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@ui-sdk/react/dialog';
-import {
   Check, FileSpreadsheet, Upload, X,
 } from 'lucide-react';
+import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from '@ui-sdk/react/select';
 import { useBudget } from '../../store/BudgetContext';
 import {
   type CsvColumnMapping,
@@ -19,6 +20,12 @@ import {
   prepareImportPreview,
 } from '../../engine/csvImporter';
 import { formatCents, formatShortDate } from '../../utils/format';
+import {
+  AppDialog, DialogClose, DialogDescription, DialogTitle,
+} from '../ui/AppDialog';
+
+const SAMPLE_TARGET_ACCOUNT_ID = 'acc_checking';
+const SAMPLE_TARGET_LABEL = 'New Primary Checking (CSV)';
 
 export const CsvImportDialog: React.FC = () => {
   const {
@@ -28,24 +35,20 @@ export const CsvImportDialog: React.FC = () => {
   } = useBudget();
 
   return (
-    <Dialog
+    <AppDialog
       open={isCsvImportOpen}
-      onOpenChange={(nextOpen) => setIsCsvImportOpen(nextOpen)}
+      onOpenChange={setIsCsvImportOpen}
+      maxWidthClass="sm:max-w-2xl"
+      contentClassName=""
     >
-      <DialogBackdrop className="fixed inset-0 z-50 bg-black/35 dark:bg-black/65 backdrop-blur-md transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0" />
-      <DialogContent
-        className="fixed inset-0 z-50 m-auto h-fit max-h-[92dvh] flex flex-col w-[calc(100%-2rem)] max-w-2xl rounded-[22px] bg-[var(--surface)] border border-[var(--border)] text-[var(--text-primary)] outline-none overflow-hidden transition-[opacity,transform] duration-150 data-starting-style:opacity-0 data-starting-style:scale-95 data-ending-style:opacity-0 data-ending-style:scale-95"
-        style={{ boxShadow: 'var(--shadow-sheet)' }}
-      >
-        {isCsvImportOpen && (
-          <CsvImportInner
-            key={csvImportAccountId ?? 'default'}
-            defaultAccountId={csvImportAccountId}
-            onClose={() => setIsCsvImportOpen(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+      {isCsvImportOpen && (
+        <CsvImportInner
+          key={csvImportAccountId ?? 'default'}
+          defaultAccountId={csvImportAccountId}
+          onClose={() => setIsCsvImportOpen(false)}
+        />
+      )}
+    </AppDialog>
   );
 };
 
@@ -53,7 +56,7 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
   defaultAccountId,
   onClose,
 }) => {
-  const { state, importTransactionsBatch } = useBudget();
+  const { state, isSampleMode, importTransactionsBatch } = useBudget();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const activeAccounts = useMemo(
@@ -65,11 +68,12 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
     [state.categories],
   );
 
-  const [accountId, setAccountId] = useState(
-    defaultAccountId && activeAccounts.some((a) => a.id === defaultAccountId)
+  const [accountId, setAccountId] = useState(() => {
+    if (isSampleMode) return SAMPLE_TARGET_ACCOUNT_ID;
+    return defaultAccountId && activeAccounts.some((a) => a.id === defaultAccountId)
       ? defaultAccountId
-      : activeAccounts[0]?.id ?? '',
-  );
+      : activeAccounts[0]?.id ?? '';
+  });
   const [fileName, setFileName] = useState('');
   const [headers, setHeaders] = useState<string[]>([]);
   const [dataRows, setDataRows] = useState<string[][]>([]);
@@ -104,14 +108,19 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
     }
   };
 
+  const previewState = useMemo(
+    () => (isSampleMode ? { ...state, transactions: [] } : state),
+    [isSampleMode, state],
+  );
+
   const previewRows: ImportPreviewRow[] = useMemo(() => {
     if (!mapping || dataRows.length === 0 || !accountId) return [];
-    return prepareImportPreview(dataRows, mapping, accountId, state).map((row) => ({
+    return prepareImportPreview(dataRows, mapping, accountId, previewState).map((row) => ({
       ...row,
       selected: selectionOverrides[row.rowIndex] ?? row.selected,
       categoryId: row.rowIndex in categoryOverrides ? categoryOverrides[row.rowIndex] : row.categoryId,
     }));
-  }, [mapping, dataRows, accountId, state, selectionOverrides, categoryOverrides]);
+  }, [mapping, dataRows, accountId, previewState, selectionOverrides, categoryOverrides]);
 
   const selectedRows = previewRows.filter((r) => r.selected);
   const duplicateCount = previewRows.filter((r) => r.isDuplicate).length;
@@ -127,24 +136,27 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
         memo: 'CSV Import',
         amount: r.amountCents,
         cleared: 'cleared' as const,
+        reviewed: false,
       })),
     );
     onClose();
   };
 
   return (
-    <>
+    <div className="flex flex-col max-h-[88dvh]">
       <div className="p-5 pb-4 border-b border-[var(--border-subtle)] flex items-start justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
-            <FileSpreadsheet className="w-4 h-4" />
+          <div className="w-8 h-8 rounded-[6px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+            <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
           </div>
           <div>
             <DialogTitle className="font-display font-semibold text-[16.5px] leading-tight">
               Import Bank Statement (CSV)
             </DialogTitle>
             <DialogDescription className="text-[12px] text-[var(--text-tertiary)] mt-0.5">
-              Auto-detects Chase, Apple Card, and most bank CSVs — skips duplicates automatically.
+              {isSampleMode
+                ? 'Importing replaces demo data with a clean live Primary Checking account.'
+                : 'Auto-detects Chase, Apple Card, and most bank CSVs — skips duplicates automatically.'}
             </DialogDescription>
           </div>
         </div>
@@ -152,28 +164,53 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
           aria-label="Close"
           className="p-1.5 rounded-full text-[var(--text-secondary)] hover:bg-[var(--control-bg)] apple-transition"
         >
-          <X className="w-4 h-4" />
+          <X className="w-4 h-4" aria-hidden="true" />
         </DialogClose>
       </div>
 
-      <div className="p-5 overflow-y-auto space-y-4 flex-1">
+      <div className="p-5 overflow-y-auto space-y-4 flex-1 min-h-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <label htmlFor="csv-target-acc" className="text-[12.5px] font-medium text-[var(--text-secondary)]">
+            <span className="text-[12.5px] font-medium text-[var(--text-secondary)]">
               Import into
-            </label>
-            <select
-              id="csv-target-acc"
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-[var(--surface-nested)] border border-[var(--border)] text-[13px] text-[var(--text-primary)]"
-            >
-              {activeAccounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name}
-                </option>
-              ))}
-            </select>
+            </span>
+            {isSampleMode ? (
+              <span className="px-3 py-1.5 rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border)] text-[13px] font-medium text-[var(--text-primary)]">
+                {SAMPLE_TARGET_LABEL}
+              </span>
+            ) : (
+              <Select
+                value={accountId}
+                onValueChange={(val) => {
+                  if (typeof val === 'string') setAccountId(val);
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Import target account"
+                  className="px-3 py-1.5 rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border)] text-[13px] text-[var(--text-primary)]"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent
+                  sideOffset={4}
+                  className="z-[60] max-h-60 overflow-y-auto rounded-[8px] bg-[var(--surface)] border border-[var(--border)] p-1 shadow-[var(--shadow-popover)]"
+                >
+                  {activeAccounts.map((acc) => (
+                    <SelectItem
+                      key={acc.id}
+                      value={acc.id}
+                      label={acc.name}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[4px] text-[12.5px] text-[var(--text-primary)] data-highlighted:bg-[var(--row-hover)] cursor-pointer outline-none"
+                    >
+                      <span>{acc.name}</span>
+                      <SelectItemIndicator>
+                        <Check className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      </SelectItemIndicator>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           {presetLabel && (
@@ -207,13 +244,13 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
               handleFile(dropped).catch(() => {});
             }
           }}
-          className={`p-5 rounded-[16px] border-2 border-dashed text-center space-y-2 apple-transition ${
+          className={`p-5 rounded-[6px] border-2 border-dashed text-center space-y-2 apple-transition ${
             isDragging
               ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
               : 'border-[var(--border-strong)] bg-[var(--surface-nested)]/60'
           }`}
         >
-          <Upload className="w-5 h-5 text-[var(--accent)] mx-auto" />
+          <Upload className="w-5 h-5 text-[var(--accent)] mx-auto" aria-hidden="true" />
           <div className="text-[13.5px] font-medium text-[var(--text-primary)]">
             {fileName ? `Loaded: ${fileName}` : 'Drop a bank .csv statement here'}
           </div>
@@ -241,67 +278,84 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
 
         {/* Column Override */}
         {showMapping && mapping && headers.length > 0 && (
-          <div className="p-3.5 rounded-[14px] bg-[var(--surface-nested)] grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[12px]">
+          <div className="p-3.5 rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[12px]">
             <div>
-              <label htmlFor="map-date" className="block text-[var(--text-tertiary)] mb-1">
-                Date Col
-              </label>
-              <select
-                id="map-date"
-                value={mapping.dateCol}
-                onChange={(e) => setMapping((m) => (m ? { ...m, dateCol: Number(e.target.value) } : m))}
-                className="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)]"
+              <span className="block text-[var(--text-tertiary)] mb-1">Date Col</span>
+              <Select
+                value={String(mapping.dateCol)}
+                onValueChange={(val) => {
+                  if (typeof val === 'string') {
+                    setMapping((m) => (m ? { ...m, dateCol: Number(val) } : m));
+                  }
+                }}
               >
-                {headers.map((h, i) => (
-                  <option key={h} value={i}>
-                    {h}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="Date column" className="w-full px-2 py-1 rounded-[4px] bg-[var(--surface)] border border-[var(--border)] text-left truncate">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent sideOffset={4} className="z-[60] rounded-[8px] bg-[var(--surface)] border border-[var(--border)] p-1 shadow-[var(--shadow-popover)]">
+                  {headers.map((h, i) => (
+                    <SelectItem key={`d_${h}`} value={String(i)} label={h} className="px-2 py-1 rounded-[4px] text-[12px] data-highlighted:bg-[var(--row-hover)] cursor-pointer outline-none">
+                      {h}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div>
-              <label htmlFor="map-desc" className="block text-[var(--text-tertiary)] mb-1">
-                Payee Col
-              </label>
-              <select
-                id="map-desc"
-                value={mapping.descriptionCol}
-                onChange={(e) => setMapping((m) => (m ? { ...m, descriptionCol: Number(e.target.value) } : m))}
-                className="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)]"
+              <span className="block text-[var(--text-tertiary)] mb-1">Payee Col</span>
+              <Select
+                value={String(mapping.descriptionCol)}
+                onValueChange={(val) => {
+                  if (typeof val === 'string') {
+                    setMapping((m) => (m ? { ...m, descriptionCol: Number(val) } : m));
+                  }
+                }}
               >
-                {headers.map((h, i) => (
-                  <option key={h} value={i}>
-                    {h}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="Payee column" className="w-full px-2 py-1 rounded-[4px] bg-[var(--surface)] border border-[var(--border)] text-left truncate">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent sideOffset={4} className="z-[60] rounded-[8px] bg-[var(--surface)] border border-[var(--border)] p-1 shadow-[var(--shadow-popover)]">
+                  {headers.map((h, i) => (
+                    <SelectItem key={`p_${h}`} value={String(i)} label={h} className="px-2 py-1 rounded-[4px] text-[12px] data-highlighted:bg-[var(--row-hover)] cursor-pointer outline-none">
+                      {h}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div>
-              <label htmlFor="map-amt" className="block text-[var(--text-tertiary)] mb-1">
-                Amount Col
-              </label>
-              <select
-                id="map-amt"
-                value={mapping.amountCol}
-                onChange={(e) => setMapping((m) => (m ? { ...m, amountCol: Number(e.target.value) } : m))}
-                className="w-full px-2 py-1 rounded bg-[var(--surface)] border border-[var(--border)]"
+              <span className="block text-[var(--text-tertiary)] mb-1">Amount Col</span>
+              <Select
+                value={String(mapping.amountCol)}
+                onValueChange={(val) => {
+                  if (typeof val === 'string') {
+                    setMapping((m) => (m ? { ...m, amountCol: Number(val) } : m));
+                  }
+                }}
               >
-                {headers.map((h, i) => (
-                  <option key={h} value={i}>
-                    {h}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="Amount column" className="w-full px-2 py-1 rounded-[4px] bg-[var(--surface)] border border-[var(--border)] text-left truncate">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent sideOffset={4} className="z-[60] rounded-[8px] bg-[var(--surface)] border border-[var(--border)] p-1 shadow-[var(--shadow-popover)]">
+                  {headers.map((h, i) => (
+                    <SelectItem key={`a_${h}`} value={String(i)} label={h} className="px-2 py-1 rounded-[4px] text-[12px] data-highlighted:bg-[var(--row-hover)] cursor-pointer outline-none">
+                      {h}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex items-end pb-1">
-              <label htmlFor="map-invert" className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  id="map-invert"
-                  type="checkbox"
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <Checkbox
                   checked={mapping.invertSign}
-                  onChange={(e) => setMapping((m) => (m ? { ...m, invertSign: e.target.checked } : m))}
-                  className="accent-[var(--accent)]"
-                />
+                  onCheckedChange={(checked) => setMapping((m) => (m ? { ...m, invertSign: Boolean(checked) } : m))}
+                  className="w-4 h-4 rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface)] flex items-center justify-center data-checked:bg-[var(--accent)] data-checked:border-[var(--accent)]"
+                >
+                  <CheckboxIndicator className="text-white">
+                    <Check className="w-3 h-3" aria-hidden="true" />
+                  </CheckboxIndicator>
+                </Checkbox>
                 <span>Flip +/−</span>
               </label>
             </div>
@@ -312,18 +366,15 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
 
         {/* Preview List */}
         {previewRows.length > 0 && (
-          <div className="rounded-[16px] border border-[var(--border)] overflow-hidden">
+          <div className="rounded-[4px] border border-[var(--border)] overflow-hidden">
             <div className="px-4 py-2.5 bg-[var(--surface-nested)] border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[12px]">
               <span className="text-[var(--text-secondary)]">
                 <strong className="text-[var(--text-primary)]">{selectedRows.length}</strong>
-                {' '}
-                selected ·
-                {' '}
+                {' selected · '}
                 {duplicateCount}
                 {' '}
                 {duplicateCount === 1 ? 'duplicate' : 'duplicates'}
-                {' '}
-                skipped
+                {' skipped'}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -359,16 +410,19 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
                     row.isDuplicate ? 'opacity-55 bg-[var(--surface-nested)]/40' : ''
                   }`}
                 >
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     aria-label={`Select ${row.payee}`}
                     checked={row.selected}
-                    onChange={(e) => setSelectionOverrides((prev) => ({
+                    onCheckedChange={(checked) => setSelectionOverrides((prev) => ({
                       ...prev,
-                      [row.rowIndex]: e.target.checked,
+                      [row.rowIndex]: Boolean(checked),
                     }))}
-                    className="accent-[var(--accent)]"
-                  />
+                    className="w-4 h-4 rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface)] flex items-center justify-center data-checked:bg-[var(--accent)] data-checked:border-[var(--accent)]"
+                  >
+                    <CheckboxIndicator className="text-white">
+                      <Check className="w-3 h-3" aria-hidden="true" />
+                    </CheckboxIndicator>
+                  </Checkbox>
                   <span className="font-mono-num text-[11.5px] text-[var(--text-tertiary)]">
                     {formatShortDate(row.date)}
                   </span>
@@ -382,22 +436,44 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
                       </span>
                     )}
                   </div>
-                  <select
-                    aria-label={`Category for ${row.payee}`}
+                  <Select
                     value={row.categoryId ?? '__rta__'}
-                    onChange={(e) => {
-                      const val = e.target.value === '__rta__' ? null : e.target.value;
-                      setCategoryOverrides((prev) => ({ ...prev, [row.rowIndex]: val }));
+                    onValueChange={(val) => {
+                      if (typeof val === 'string') {
+                        const nextCat = val === '__rta__' ? null : val;
+                        setCategoryOverrides((prev) => ({ ...prev, [row.rowIndex]: nextCat }));
+                      }
                     }}
-                    className="px-2 py-1 rounded bg-[var(--surface-nested)] border border-[var(--border)] text-[11.5px] truncate"
                   >
-                    <option value="__rta__">Cash to Plan</option>
-                    {selectableCategories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger
+                      aria-label={`Category for ${row.payee}`}
+                      className="px-2 py-1 rounded-[4px] bg-[var(--surface-nested)] border border-[var(--border)] text-[11.5px] truncate text-left"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent
+                      sideOffset={4}
+                      className="z-[60] max-h-56 overflow-y-auto rounded-[8px] bg-[var(--surface)] border border-[var(--border)] p-1 shadow-[var(--shadow-popover)]"
+                    >
+                      <SelectItem
+                        value="__rta__"
+                        label="Cash to Plan"
+                        className="px-2 py-1 rounded-[4px] text-[12px] data-highlighted:bg-[var(--row-hover)] cursor-pointer outline-none"
+                      >
+                        Cash to Plan
+                      </SelectItem>
+                      {selectableCategories.map((c) => (
+                        <SelectItem
+                          key={c.id}
+                          value={c.id}
+                          label={c.name}
+                          className="px-2 py-1 rounded-[4px] text-[12px] data-highlighted:bg-[var(--row-hover)] cursor-pointer outline-none"
+                        >
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <span
                     className={`text-right font-mono-num font-semibold ${
                       row.amountCents > 0 ? 'text-[var(--positive)]' : 'text-[var(--text-primary)]'
@@ -420,9 +496,9 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
           type="button"
           disabled={selectedRows.length === 0}
           onClick={handleImport}
-          className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-[13px] font-semibold text-white bg-[var(--positive)] hover:opacity-90 disabled:opacity-40"
+          className="cta-primary inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-[13px] font-semibold disabled:opacity-40"
         >
-          <Check className="w-4 h-4 stroke-[2.4]" />
+          <Check className="w-4 h-4 stroke-[2.4]" aria-hidden="true" />
           <span>
             Import
             {' '}
@@ -432,6 +508,6 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
           </span>
         </button>
       </div>
-    </>
+    </div>
   );
 };

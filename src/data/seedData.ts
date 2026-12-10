@@ -8,6 +8,7 @@ export function createBlankBudgetState(): BudgetState {
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     budgetName: 'Santana Budget',
+    isSampleData: false,
     accounts: [],
     categoryGroups: [
       { id: 'grp_bills', name: 'Bills', sortOrder: 1 },
@@ -244,7 +245,11 @@ export function createSeedBudgetState(): BudgetState {
   const transactions: Transaction[] = [];
   let txSeq = 1;
   const addTx = (tx: Omit<Transaction, 'id'>) => {
-    transactions.push({ ...tx, id: `tx_seed_${txSeq++}` });
+    transactions.push({
+      ...tx,
+      reviewed: tx.reviewed ?? true,
+      id: `tx_seed_${txSeq++}`,
+    });
   };
 
   const addTransfer = (
@@ -268,6 +273,7 @@ export function createSeedBudgetState(): BudgetState {
       memo,
       amount: -Math.abs(amountCents),
       cleared,
+      reviewed: true,
       transferAccountId: toAccId,
       transferTransactionId: idTo,
     });
@@ -280,6 +286,7 @@ export function createSeedBudgetState(): BudgetState {
       memo,
       amount: Math.abs(amountCents),
       cleared,
+      reviewed: true,
       transferAccountId: fromAccId,
       transferTransactionId: idFrom,
     });
@@ -630,6 +637,7 @@ export function createSeedBudgetState(): BudgetState {
     memo: 'Produce & dinner ingredients',
     amount: -18230,
     cleared: 'cleared',
+    reviewed: false,
   });
   addTx({
     accountId: 'acc_apple_card',
@@ -639,6 +647,7 @@ export function createSeedBudgetState(): BudgetState {
     memo: 'Groceries + desk lamp',
     amount: -14890,
     cleared: 'uncleared',
+    reviewed: false,
     splits: [
       {
         id: 'sp_cur_1', categoryId: 'cat_groceries', memo: 'Snacks & coffee', amount: -6240,
@@ -692,6 +701,7 @@ export function createSeedBudgetState(): BudgetState {
     memo: 'Lunch bowl',
     amount: -2150,
     cleared: 'uncleared',
+    reviewed: false,
   });
   addTx({
     accountId: 'acc_sapphire',
@@ -701,6 +711,7 @@ export function createSeedBudgetState(): BudgetState {
     memo: 'Evening screening',
     amount: -3600,
     cleared: 'uncleared',
+    reviewed: false,
   });
   addTransfer(
     `${m0}-16`,
@@ -845,6 +856,7 @@ export function createSeedBudgetState(): BudgetState {
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     budgetName: 'Santana Budget',
+    isSampleData: true,
     accounts,
     categoryGroups,
     categories,
