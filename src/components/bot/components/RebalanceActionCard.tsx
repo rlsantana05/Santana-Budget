@@ -43,13 +43,13 @@ export const RebalanceActionCard: React.FC<RebalanceActionCardViewProps> = ({
       initial={{ opacity: 0, y: 8, scale: 0.99 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
-      className="rounded-[18px] apple-card p-4.5 space-y-3"
+      className="rounded-[20px] apple-card p-5 space-y-3.5"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
           Envelope Transfer
         </span>
-        <span className="font-mono-num text-[14px] font-bold text-[var(--accent)]">
+        <span className="font-mono-num text-[14px] font-bold text-[var(--text-primary)]">
           {formatCents(liveAmountCents)}
         </span>
       </div>
@@ -69,7 +69,7 @@ export const RebalanceActionCard: React.FC<RebalanceActionCardViewProps> = ({
           </div>
         </div>
 
-        <div className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+        <div className="w-7 h-7 rounded-full bg-[var(--surface-nested)] text-[var(--text-primary)] flex items-center justify-center shrink-0">
           <ArrowRight className="w-3.5 h-3.5" />
         </div>
 
@@ -106,7 +106,7 @@ export const RebalanceActionCard: React.FC<RebalanceActionCardViewProps> = ({
             value={Math.min(maxTransfer, Math.max(500, draftAmountCents))}
             onChange={(e) => setDraftAmountCents(Number(e.target.value))}
             aria-label="Adjust transfer amount"
-            className="w-full accent-[var(--accent)] cursor-pointer h-1.5"
+            className="studio-slider w-full"
           />
         </div>
       )}
@@ -130,7 +130,7 @@ export const RebalanceActionCard: React.FC<RebalanceActionCardViewProps> = ({
               fromAfterCents: liveFromAfter,
               toAfterCents: liveToAfter,
             })}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[12.5px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:scale-[0.98] apple-transition"
+            className="cta-primary inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[12.5px] font-semibold active:scale-[0.98] apple-transition"
           >
             <Check className="w-3.5 h-3.5" />
             <span>Approve Transfer</span>

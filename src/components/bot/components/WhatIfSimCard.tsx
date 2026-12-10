@@ -31,16 +31,16 @@ export const WhatIfSimCard: React.FC<WhatIfSimProps> = ({
   const postPaydayCash = projectedPrePayday + nextPaydayAmountCents;
 
   let statusLabel = 'Safe above cushion';
-  let statusClass = 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400';
-  let barClass = 'bg-emerald-500';
+  let statusClass = 'bg-[var(--positive-bg)] text-[var(--positive)]';
+  let barClass = 'bg-[var(--positive)]';
   if (projectedPrePayday < 0) {
     statusLabel = 'Overdraft risk';
-    statusClass = 'bg-rose-500/12 text-rose-600 dark:text-rose-400';
-    barClass = 'bg-rose-500';
+    statusClass = 'bg-[var(--danger-bg)] text-[var(--danger)]';
+    barClass = 'bg-[var(--danger)]';
   } else if (projectedPrePayday < safetyCushionCents) {
     statusLabel = 'Dips into cushion';
-    statusClass = 'bg-amber-500/12 text-amber-600 dark:text-amber-400';
-    barClass = 'bg-amber-500';
+    statusClass = 'bg-[var(--warning-bg)] text-[var(--warning)]';
+    barClass = 'bg-[var(--warning)]';
   }
 
   const runwayScale = Math.max(1, currentCashCents, Math.round(safetyCushionCents * 1.5));
@@ -63,11 +63,11 @@ export const WhatIfSimCard: React.FC<WhatIfSimProps> = ({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, ease: 'easeOut' }}
-      className="rounded-[18px] apple-card p-4.5 space-y-4"
+      className="rounded-[20px] apple-card p-5 space-y-4"
     >
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--accent)]">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Cash Runway Simulator</span>
           </div>
@@ -107,7 +107,7 @@ export const WhatIfSimCard: React.FC<WhatIfSimProps> = ({
                   onClick={() => setAmountCents(clamped)}
                   className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold tabular-nums apple-transition ${
                     isActive
-                      ? 'bg-[var(--accent)] text-white shadow-sm'
+                      ? 'cta-primary shadow-sm'
                       : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -126,7 +126,7 @@ export const WhatIfSimCard: React.FC<WhatIfSimProps> = ({
           value={Math.min(sliderMax, Math.max(1000, amountCents))}
           onChange={(e) => setAmountCents(Number(e.target.value))}
           aria-label="Simulate extra spend amount"
-          className="w-full accent-[var(--accent)] cursor-pointer h-1.5"
+          className="studio-slider w-full"
         />
 
         <div className="flex items-center justify-between text-[11px] text-[var(--text-tertiary)] tabular-nums">
@@ -176,7 +176,7 @@ export const WhatIfSimCard: React.FC<WhatIfSimProps> = ({
           <div className="font-semibold tabular-nums text-[var(--text-primary)]">
             {formatCents(postPaydayCash)}
             {nextPaydayAmountCents > 0 && (
-              <span className="text-[11px] font-normal text-emerald-600 dark:text-emerald-400">
+              <span className="text-[11px] font-normal text-[var(--positive)]">
                 {` (+${formatCents(nextPaydayAmountCents)})`}
               </span>
             )}

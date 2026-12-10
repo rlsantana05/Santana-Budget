@@ -97,13 +97,13 @@ const IncomeRow: React.FC<IncomeRowProps> = ({
           onSelect();
         }
       }}
-      className={`grid grid-cols-[1fr_76px_80px] sm:grid-cols-[1fr_124px_112px_124px] items-center px-3.5 sm:px-5 py-3.5 cursor-pointer apple-transition ${
+      className={`grid grid-cols-[1fr_76px_80px] sm:grid-cols-[1fr_124px_112px_124px] items-center px-3.5 sm:px-5 py-3 cursor-pointer apple-transition ${
         isSelected ? 'bg-[var(--row-selected)]' : 'hover:bg-[var(--row-hover)]'
       }`}
     >
       {/* 1. Income Name */}
-      <div className="flex items-center gap-2 min-w-0 pr-2 sm:pr-3">
-        <span className="shrink-0 flex items-center" style={{ color: visual.color }}>
+      <div className="flex items-center gap-2.5 min-w-0 pr-2 sm:pr-3">
+        <span className="w-7 h-7 rounded-[8px] bg-[var(--surface-nested)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
           {visual.icon}
         </span>
         <span className="text-[14px] font-medium text-[var(--text-primary)] truncate">
@@ -143,7 +143,7 @@ const IncomeRow: React.FC<IncomeRowProps> = ({
               onSelect();
               startEdit('planned');
             }}
-            className="px-2 py-1 -mr-2 rounded-lg font-mono-num text-[13.5px] sm:text-[14px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] apple-transition"
+            className="px-2 py-1 -mr-2 rounded-lg font-mono-num text-[13.5px] sm:text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-nested)] apple-transition"
           >
             {formatCents(item.planned)}
           </button>
@@ -236,7 +236,7 @@ export const IncomeCard: React.FC<IncomeCardProps> = ({ group, categories, isHig
   return (
     <section
       id={`budget-group-${group.id}`}
-      className={`rounded-[20px] apple-card overflow-hidden apple-transition ${
+      className={`rounded-[22px] apple-card overflow-hidden apple-transition ${
         isHighlighted ? 'ring-2 ring-[var(--accent)] border-[var(--accent)]' : ''
       }`}
     >
@@ -335,7 +335,7 @@ export const IncomeCard: React.FC<IncomeCardProps> = ({ group, categories, isHig
               setAddingIncome(true);
               setNewIncomeName('');
             }}
-            className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--accent)] hover:opacity-80 apple-transition"
+            className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] apple-transition"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.4]" />
             <span>Add Income</span>

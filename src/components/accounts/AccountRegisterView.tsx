@@ -127,7 +127,7 @@ export const AccountRegisterView: React.FC = () => {
         <button
           type="button"
           onClick={() => setIsAddAccountOpen(true)}
-          className="px-4 py-2 rounded-full text-[13px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] apple-transition"
+          className="cta-primary px-4 py-2 rounded-full text-[13px] font-semibold apple-transition"
         >
           + Add Your First Account
         </button>
@@ -138,8 +138,8 @@ export const AccountRegisterView: React.FC = () => {
   return (
     <div className="flex-1 overflow-y-auto bg-[var(--canvas)] px-3.5 sm:px-4 lg:px-8 pt-4 sm:pt-6 pb-24 lg:pb-10">
       <div className="max-w-[1160px] mx-auto space-y-5">
-        {/* Refined Apple Balance Summary Card */}
-        <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-5 rounded-[22px] apple-card">
+        {/* Balance Summary Card */}
+        <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-5 rounded-[24px] apple-card">
           <div className="flex flex-wrap items-center gap-6 sm:gap-8">
             <div>
               <div className="text-[13px] font-medium text-[var(--text-secondary)]">
@@ -395,12 +395,9 @@ export const AccountRegisterView: React.FC = () => {
                       {formatShortDate(tx.date)}
                     </div>
 
-                    {/* Studio Matte Pill + Bare Luminous Pastel Icon + Payee */}
+                    {/* Tonal Category Icon + Payee */}
                     <div className="flex items-center gap-3 min-w-0 pr-3">
-                      <div
-                        className="w-9 h-9 sm:w-8 sm:h-8 rounded-[11px] sm:rounded-[10px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0"
-                        style={{ color: visual.color }}
-                      >
+                      <div className="w-8 h-8 sm:w-7 sm:h-7 rounded-[8px] bg-[var(--surface-nested)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
                         {visual.icon}
                       </div>
                       <div className="min-w-0">
@@ -550,7 +547,7 @@ export const AccountRegisterView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => openAddTransaction(isAll ? undefined : activeAccountId)}
-                    className="mt-4 px-4 py-2 rounded-full text-[13px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] apple-transition"
+                    className="cta-primary mt-4 px-4 py-2 rounded-full text-[13px] font-semibold apple-transition"
                   >
                     + New Transaction
                   </button>

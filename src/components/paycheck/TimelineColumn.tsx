@@ -213,11 +213,7 @@ export const TimelineColumn: React.FC<TimelineColumnProps> = ({
 
                           <span
                             aria-hidden="true"
-                            className="w-8 h-8 rounded-[10px] shrink-0 flex items-center justify-center"
-                            style={{
-                              backgroundColor: `${visual.color}1F`,
-                              color: visual.color,
-                            }}
+                            className="w-7 h-7 rounded-[8px] bg-[var(--surface-nested)] text-[var(--text-secondary)] shrink-0 flex items-center justify-center"
                           >
                             {visual.icon}
                           </span>

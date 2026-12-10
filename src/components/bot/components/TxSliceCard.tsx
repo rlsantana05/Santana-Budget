@@ -9,9 +9,9 @@ export const TxSliceCard: React.FC<TxSliceProps> = ({ title, rows }) => (
     initial={{ opacity: 0, y: 8 }}
     animate={{ opacity: 1, y: 0 }}
     transition={{ duration: 0.22, ease: 'easeOut' }}
-    className="rounded-[18px] apple-card overflow-hidden"
+    className="rounded-[20px] apple-card overflow-hidden"
   >
-    <div className="px-4.5 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between">
+    <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
       <span className="text-[13.5px] font-semibold text-[var(--text-primary)]">{title}</span>
       <span className="text-[11.5px] text-[var(--text-tertiary)]">
         {rows.length}
@@ -21,7 +21,7 @@ export const TxSliceCard: React.FC<TxSliceProps> = ({ title, rows }) => (
     </div>
 
     {rows.length === 0 ? (
-      <div className="px-4.5 py-4 text-[12.5px] text-[var(--text-tertiary)]">
+      <div className="px-5 py-4 text-[12.5px] text-[var(--text-tertiary)]">
         No matching transactions found.
       </div>
     ) : (
@@ -32,7 +32,7 @@ export const TxSliceCard: React.FC<TxSliceProps> = ({ title, rows }) => (
             initial={{ opacity: 0, x: -6 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.16, delay: idx * 0.03 }}
-            className="px-4.5 py-2.5 grid grid-cols-[1fr_auto] sm:grid-cols-[1.4fr_auto_auto_auto] items-center gap-3 text-[12.5px]"
+            className="px-5 py-2.5 grid grid-cols-[1fr_auto] sm:grid-cols-[1.4fr_auto_auto_auto] items-center gap-3 text-[12.5px]"
           >
             <div className="min-w-0">
               <div className="font-medium text-[var(--text-primary)] truncate">

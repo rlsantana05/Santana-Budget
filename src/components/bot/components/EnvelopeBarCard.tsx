@@ -39,7 +39,7 @@ export const EnvelopeBarCard: React.FC<EnvelopeBarProps> = ({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
-      className="rounded-[18px] apple-card p-4.5 space-y-3"
+      className="rounded-[20px] apple-card p-5 space-y-3"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">

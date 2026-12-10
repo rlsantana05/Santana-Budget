@@ -147,16 +147,15 @@ export const PaycheckPlanView: React.FC = () => {
         {/* Native Apple Segmented Switcher + Timeline Group Mode + Sync Pill */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
-            role="tablist"
+            role="group"
             aria-label="Paycheck Planning views"
-            className="inline-flex items-center py-[5px] px-[4px] rounded-[12px] bg-[var(--control-bg)]"
+            className="inline-flex items-center py-[4px] px-[4px] rounded-[11px] bg-[var(--control-bg)]"
           >
             <button
               type="button"
-              role="tab"
-              aria-selected={subView === 'plan'}
+              aria-pressed={subView === 'plan'}
               onClick={() => setSubView('plan')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-[8.5px] text-[13px] whitespace-nowrap apple-transition ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-[8px] text-[13px] whitespace-nowrap apple-transition ${
                 subView === 'plan'
                   ? 'apple-pill-active text-[var(--text-primary)] font-semibold'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
@@ -168,10 +167,9 @@ export const PaycheckPlanView: React.FC = () => {
 
             <button
               type="button"
-              role="tab"
-              aria-selected={subView === 'budget'}
+              aria-pressed={subView === 'budget'}
               onClick={() => setSubView('budget')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-[8.5px] text-[13px] whitespace-nowrap apple-transition ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-[8px] text-[13px] whitespace-nowrap apple-transition ${
                 subView === 'budget'
                   ? 'apple-pill-active text-[var(--text-primary)] font-semibold'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
@@ -220,7 +218,6 @@ export const PaycheckPlanView: React.FC = () => {
               aria-label="Sync from budget"
               title="Re-sync items and starting buffer from your current Budget & Schedules"
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] apple-transition"
-              style={{ boxShadow: 'var(--shadow-pill)' }}
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Sync from Budget</span>

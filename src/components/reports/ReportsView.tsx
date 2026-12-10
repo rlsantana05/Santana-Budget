@@ -21,14 +21,14 @@ type ReportTab = 'vitals' | 'spending' | 'networth' | 'income_expense';
 type Timeframe = 'this_month' | 'last_3' | 'last_6' | 'all';
 
 const APPLE_CHART_COLORS = [
-  '#7B9CFF', // Periwinkle Blue
-  '#4CD98B', // Mint Green
-  '#F06292', // Rose Pink
-  '#A970FF', // Soft Violet
-  '#F5D76E', // Warm Butter Gold
-  '#4DD0E1', // Soft Aqua Cyan
-  '#FF7A7A', // Soft Coral
-  '#9AA0A6', // Calm Neutral
+  '#4A6FA5',
+  '#2E8B57',
+  '#C06C84',
+  '#7C6A9E',
+  '#B8862D',
+  '#3A8D99',
+  '#C85A53',
+  '#7D7B74',
 ];
 
 export const ReportsView: React.FC = () => {
@@ -447,7 +447,7 @@ export const ReportsView: React.FC = () => {
             </div>
 
             {/* Clean Tabular Breakdown */}
-            <div className="rounded-[20px] apple-card overflow-hidden">
+            <div className="rounded-[22px] apple-card overflow-hidden">
               <div className="sm:hidden divide-y divide-[var(--border-subtle)]">
                 {incomeExpenseData.map((pt) => (
                   <div key={pt.month} className="px-4 py-3.5 space-y-1">

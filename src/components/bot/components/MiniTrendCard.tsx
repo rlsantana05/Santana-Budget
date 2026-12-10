@@ -45,7 +45,7 @@ export const MiniTrendCard: React.FC<MiniTrendCardViewProps> = ({
   points,
   onSelectMonth,
 }) => {
-  const hint = onSelectMonth ? 'Click bar to drill in' : null;
+  const hint = onSelectMonth ? 'Click bar to inspect' : null;
   let rightLabel = subtitle ?? '';
   if (subtitle && hint) {
     rightLabel = `${subtitle} · ${hint}`;
@@ -59,7 +59,7 @@ export const MiniTrendCard: React.FC<MiniTrendCardViewProps> = ({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, ease: 'easeOut' }}
-      className="rounded-[18px] apple-card p-4.5 space-y-2.5"
+      className="rounded-[20px] apple-card p-5 space-y-2.5"
     >
       <div className="flex items-baseline justify-between gap-2">
         <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">{title}</div>

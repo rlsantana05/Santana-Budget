@@ -1,5 +1,5 @@
 import React, {
-  Suspense, lazy, useEffect, useState,
+  Component, Suspense, lazy, useEffect, useState,
 } from 'react';
 import { BudgetProvider, useBudget } from './store/BudgetContext';
 import { Sidebar } from './components/Sidebar';
@@ -29,6 +29,50 @@ const PaycheckPlanView = lazy(() => import('./components/paycheck/PaycheckPlanVi
 const BotModeView = lazy(() => import('./components/bot/BotModeView').then((m) => ({
   default: m.BotModeView,
 })));
+
+interface ViewErrorBoundaryProps {
+  children: React.ReactNode;
+}
+
+interface ViewErrorBoundaryState {
+  hasError: boolean;
+}
+
+class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ViewErrorBoundaryState> {
+  constructor(props: ViewErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): ViewErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  render() {
+    const { hasError } = this.state;
+    const { children } = this.props;
+    if (hasError) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-8 bg-[var(--canvas)] text-center space-y-3">
+          <div className="font-display font-semibold text-[16px] text-[var(--text-primary)]">
+            Unable to load this view
+          </div>
+          <p className="text-[13px] text-[var(--text-secondary)] max-w-sm">
+            The view could not be loaded. Reload to try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="cta-primary px-4 py-2 rounded-full text-[13px] font-semibold apple-transition"
+          >
+            Reload
+          </button>
+        </div>
+      );
+    }
+    return children;
+  }
+}
 
 const AppShell: React.FC = () => {
   const { activeView, setIsQuickAddOpen } = useBudget();
@@ -66,12 +110,14 @@ const AppShell: React.FC = () => {
             onCloseInspector={() => setInspectorOpen(false)}
           />
         )}
-        <Suspense fallback={null}>
-          {activeView === 'account' && <AccountRegisterView />}
-          {activeView === 'reports' && <ReportsView />}
-          {activeView === 'cash' && <PaycheckPlanView />}
-          {activeView === 'bot' && <BotModeView />}
-        </Suspense>
+        <ViewErrorBoundary key={activeView}>
+          <Suspense fallback={<div className="flex-1 bg-[var(--canvas)]" />}>
+            {activeView === 'account' && <AccountRegisterView />}
+            {activeView === 'reports' && <ReportsView />}
+            {activeView === 'cash' && <PaycheckPlanView />}
+            {activeView === 'bot' && <BotModeView />}
+          </Suspense>
+        </ViewErrorBoundary>
       </div>
 
       {/* Native iOS Bottom Tab Bar */}

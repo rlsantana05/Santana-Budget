@@ -26,11 +26,11 @@ export const MetricCard: React.FC<{
     neutral: 'text-[var(--text-primary)]',
   };
   return (
-    <div className="p-4.5 rounded-[18px] apple-card">
+    <div className="p-5 rounded-[20px] apple-card">
       <div className="text-[13px] font-medium text-[var(--text-secondary)]">
         {label}
       </div>
-      <div className={`font-mono-num text-[22px] font-bold mt-1.5 tracking-[-0.025em] ${accentColorMap[accent]}`}>
+      <div className={`font-hero-num text-[24px] font-semibold mt-1.5 tracking-[-0.03em] ${accentColorMap[accent]}`}>
         {value}
       </div>
     </div>
@@ -129,8 +129,9 @@ export const NetWorthChart: React.FC<{
     Math.max(10000, ...points.map((p) => Math.max(p.assets, p.debts, p.netWorth))),
   );
   const yScale = (val: number) => pad.top + innerH - (Math.max(0, val) / maxVal) * innerH;
+  const hasDebts = points.some((p) => p.debts > 0);
   const stepX = innerW / points.length;
-  const barW = Math.min(28, stepX * 0.28);
+  const barW = hasDebts ? Math.min(28, stepX * 0.28) : Math.min(36, stepX * 0.34);
 
   const linePath = points
     .map((p, i) => {
@@ -215,7 +216,7 @@ export const NetWorthChart: React.FC<{
                 rx={8}
               />
               <rect
-                x={cx - barW - 2}
+                x={hasDebts ? cx - barW - 2 : cx - barW / 2}
                 y={assetsY}
                 width={barW}
                 height={Math.max(0, base - assetsY)}
@@ -223,15 +224,17 @@ export const NetWorthChart: React.FC<{
                 fill="var(--positive)"
                 opacity={isHov ? 0.95 : 0.72}
               />
-              <rect
-                x={cx + 2}
-                y={debtsY}
-                width={barW}
-                height={Math.max(0, base - debtsY)}
-                rx={5}
-                fill="var(--danger)"
-                opacity={isHov ? 0.95 : 0.72}
-              />
+              {hasDebts && (
+                <rect
+                  x={cx + 2}
+                  y={debtsY}
+                  width={barW}
+                  height={Math.max(0, base - debtsY)}
+                  rx={5}
+                  fill="var(--danger)"
+                  opacity={isHov ? 0.95 : 0.72}
+                />
+              )}
               <text
                 x={cx}
                 y={height - 10}

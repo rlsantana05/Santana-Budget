@@ -31,14 +31,14 @@ export const KpiDeltaCard: React.FC<KpiDeltaProps> = ({
       initial={{ opacity: 0, y: 8, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
-      className="rounded-[18px] apple-card p-4.5 space-y-2"
+      className="rounded-[20px] apple-card p-5 space-y-2"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <span className="text-[12.5px] font-medium text-[var(--text-secondary)]">
           {label}
         </span>
-        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11.5px] font-semibold font-mono-num ${badgeClass}`}>
-          <Icon className="w-3 h-3" />
+        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold font-mono-num whitespace-nowrap shrink-0 ${badgeClass}`}>
+          <Icon className="w-3 h-3 shrink-0" />
           <span>{formattedPct}</span>
           <span className="font-sans font-medium opacity-85">{comparisonLabel}</span>
         </span>

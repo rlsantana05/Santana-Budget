@@ -38,8 +38,6 @@ import {
 } from '../../utils/format';
 import { getCategoryVisual } from '../../utils/categoryVisuals';
 import { BudgetInspector } from './BudgetInspector';
-import { HouseholdPulseCard } from './HouseholdPulseCard';
-import { HouseholdCfoCard } from './HouseholdCfoCard';
 import { IncomeCard } from './IncomeCard';
 import { MoveMoneyModal } from './MoveMoneyModal';
 import { PaydayRitualDialog } from './PaydayRitualDialog';
@@ -126,9 +124,9 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
   else if (rta === 0) rtaStatus = 'zero';
 
   const rtaPresentation: Record<'positive' | 'zero' | 'negative', { color: string; label: string }> = {
-    negative: { color: 'text-[var(--danger)]', label: 'planned more than cash on hand' },
-    zero: { color: 'text-[var(--text-primary)]', label: 'every dollar planned' },
-    positive: { color: 'text-[var(--positive)]', label: 'cash to plan' },
+    negative: { color: 'text-[var(--danger)]', label: 'over-planned' },
+    zero: { color: 'text-[var(--text-primary)]', label: 'every dollar has a job' },
+    positive: { color: 'text-[var(--positive)]', label: 'available to plan' },
   };
 
   const startEditingAssigned = (cat: Category, currentCents: number) => {
@@ -192,19 +190,17 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
     ? computeAccountCashFlow(state, primaryChecking.id, todayISO, 14, currentMonthData)
     : null;
 
-  const cashFlowStrip = (() => {
+  const cashFlowSummary = (() => {
     if (cashFlow14?.firstOverdraftDate) {
       return {
-        tone: 'bg-[var(--danger-bg)] text-[var(--danger)] border border-[var(--danger)]/20',
-        text: `Overdraft risk on ${formatShortDate(cashFlow14.firstOverdraftDate)} · Projected low ${formatCents(cashFlow14.lowestBalance)}`,
-        cta: 'Review Cash Flow',
+        tone: 'text-[var(--danger)]',
+        text: `Overdraft risk ${formatShortDate(cashFlow14.firstOverdraftDate)} · Low ${formatCents(cashFlow14.lowestBalance)}`,
       };
     }
     if (pendingDue.length > 0) {
       return {
-        tone: 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/20',
-        text: `${pendingDue.length} scheduled ${pendingDue.length === 1 ? 'item' : 'items'} waiting to confirm`,
-        cta: 'Review Cash Flow',
+        tone: 'text-[var(--accent)]',
+        text: `${pendingDue.length} scheduled ${pendingDue.length === 1 ? 'item' : 'items'} to confirm`,
       };
     }
     if (cashFlow14 && cashFlow14.totalBillsBeforePaycheck > 0) {
@@ -212,19 +208,19 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
         ? `before ${formatShortDate(cashFlow14.nextPaycheck.date)}`
         : `by ${formatShortDate(addDaysISO(todayISO, 14))}`;
       const fundedStatus = cashFlow14.unfundedBillsBeforePaycheck > 0
-        ? `${formatCents(cashFlow14.unfundedBillsBeforePaycheck)} still to plan`
+        ? `${formatCents(cashFlow14.unfundedBillsBeforePaycheck)} to plan`
         : 'All funded ✓';
       return {
-        tone: 'bg-[var(--surface)] text-[var(--text-secondary)] border border-[var(--border)] hover:border-[var(--border-strong)]',
-        text: `${formatCents(cashFlow14.totalBillsBeforePaycheck)} in bills due ${untilLabel} · ${fundedStatus}`,
-        cta: 'Cash Flow',
+        tone: cashFlow14.unfundedBillsBeforePaycheck > 0
+          ? 'text-[var(--warning)]'
+          : 'text-[var(--text-secondary)]',
+        text: `${formatCents(cashFlow14.totalBillsBeforePaycheck)} due ${untilLabel} · ${fundedStatus}`,
       };
     }
     if (schedules.length === 0 && primaryChecking) {
       return {
-        tone: 'bg-[var(--surface)] text-[var(--text-tertiary)] border border-[var(--border)] hover:border-[var(--border-strong)]',
-        text: 'Add recurring bills & paydays to turn on Overdraft Radar',
-        cta: 'Set Up',
+        tone: 'text-[var(--text-tertiary)]',
+        text: 'Add recurring bills for Overdraft Radar',
       };
     }
     return null;
@@ -232,128 +228,162 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
 
   const totalOverspent = currentMonthData.totalOverspentCash + currentMonthData.totalOverspentCredit;
 
+  const regularCatsWithTargets = state.categories.filter((c) => !c.isCreditCardPayment && c.target);
+  const fundedTargetsCount = regularCatsWithTargets.filter(
+    (c) => (currentMonthData.categories[c.id]?.targetUnderfunded ?? 0) === 0,
+  ).length;
+  const targetsPct = regularCatsWithTargets.length > 0
+    ? Math.round((fundedTargetsCount / regularCatsWithTargets.length) * 100)
+    : 100;
+
+  const totalSpentCents = Object.values(currentMonthData.categories)
+    .filter((c) => {
+      const cat = state.categories.find((x) => x.id === c.categoryId);
+      return cat && !cat.isCreditCardPayment && c.activity < 0;
+    })
+    .reduce((s, c) => s + Math.abs(c.activity), 0);
+
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[var(--canvas)]">
-      {/* Main Scrollable Two-Column Card Workspace */}
-      <div className="flex-1 overflow-y-auto px-3.5 sm:px-4 lg:px-8 pt-4 sm:pt-6 pb-24 lg:pb-10">
-        <div className="max-w-[1160px] mx-auto flex flex-col xl:flex-row items-start gap-6">
-          {/* Left Main Column: Apple Wallet Hero Banner + Stacked Category Group Cards */}
+      {/* Main Scrollable Two-Column Workspace */}
+      <div className="flex-1 overflow-y-auto px-3.5 sm:px-5 lg:px-8 pt-4 sm:pt-6 pb-24 lg:pb-12">
+        <div className="max-w-[1140px] mx-auto flex flex-col xl:flex-row items-start gap-6">
+          {/* Left Main Column: Unified Hero + Category Cards */}
           <div className="flex-1 w-full min-w-0 space-y-5">
-            {/* Hero "Ready to Assign" Banner */}
-            <div className="relative rounded-[22px] apple-card px-6 py-5 sm:py-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-              {(() => {
-                const formatted = formatCents(Math.abs(rta));
-                const [wholePart, centsPart = '00'] = formatted.replace(/^\$/, '').split('.');
-                return (
-                  <div className="flex flex-col items-center sm:items-start text-center sm:text-left">
-                    <div className="flex items-baseline gap-3.5 flex-wrap justify-center sm:justify-start">
-                      <span
-                        className={`font-hero-num inline-flex items-baseline leading-none select-none ${rtaPresentation[rtaStatus].color}`}
-                      >
-                        <span className="text-[22px] sm:text-[24px] font-medium opacity-60 self-start mt-1 mr-0.5">
-                          {rtaStatus === 'negative' ? '−$' : '$'}
+            {/* Unified "Ready to Assign" Hero Card */}
+            <div className="relative rounded-[24px] apple-card overflow-hidden">
+              <div className="px-6 py-5 sm:py-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+                {(() => {
+                  const formatted = formatCents(Math.abs(rta));
+                  const [wholePart, centsPart = '00'] = formatted.replace(/^\$/, '').split('.');
+                  return (
+                    <div className="flex flex-col items-center sm:items-start text-center sm:text-left">
+                      <div className="flex items-baseline gap-3.5 flex-wrap justify-center sm:justify-start">
+                        <span
+                          className={`font-hero-num inline-flex items-baseline leading-none select-none ${rtaPresentation[rtaStatus].color}`}
+                        >
+                          <span className="text-[22px] sm:text-[24px] font-medium opacity-60 self-start mt-1 mr-0.5">
+                            {rtaStatus === 'negative' ? '−$' : '$'}
+                          </span>
+                          <span className="text-[44px] sm:text-[50px] font-semibold tracking-[-0.04em]">
+                            {wholePart}
+                          </span>
+                          <span className="text-[23px] sm:text-[26px] font-medium opacity-50 tracking-[-0.02em]">
+                            .
+                            {centsPart}
+                          </span>
                         </span>
-                        <span className="text-[42px] sm:text-[48px] font-semibold tracking-[-0.04em]">
-                          {wholePart}
-                        </span>
-                        <span className="text-[23px] sm:text-[26px] font-medium opacity-50 tracking-[-0.02em]">
-                          .
-                          {centsPart}
-                        </span>
-                      </span>
-                      <span className="font-display text-[15px] font-medium text-[var(--text-secondary)] tracking-[-0.01em]">
-                        {rtaPresentation[rtaStatus].label}
-                      </span>
-                    </div>
-                    {currentMonthData.futureOverassigned > 0 && (
-                      <div className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--warning)]">
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          You planned
-                          {' '}
-                          {formatCents(currentMonthData.futureOverassigned)}
-                          {' '}
-                          more in future months than cash on hand.
+                        <span className="font-display text-[14.5px] font-medium text-[var(--text-secondary)] tracking-[-0.01em]">
+                          {rtaPresentation[rtaStatus].label}
                         </span>
                       </div>
+                      {currentMonthData.futureOverassigned > 0 && (
+                        <div className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--warning)]">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            You planned
+                            {' '}
+                            {formatCents(currentMonthData.futureOverassigned)}
+                            {' '}
+                            more in future months than cash on hand.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Calm Primary & Optional Secondary Action */}
+                {(totalOverspent > 0 || rta > 0) && (
+                  <div className="relative flex items-center gap-2 flex-wrap shrink-0">
+                    {totalOverspent > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setBudgetFilter('overspent')}
+                        className="flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-semibold bg-[var(--danger-bg)] text-[var(--danger)] hover:opacity-85 active:scale-[0.98] apple-transition"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5" />
+                        <span>
+                          Cover
+                          {' '}
+                          {formatCents(totalOverspent)}
+                        </span>
+                      </button>
+                    )}
+                    {rta > 0 && totalOverspent === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPaydayOpen(true)}
+                        className="cta-primary flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-semibold active:scale-[0.98] apple-transition"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Plan This Cash</span>
+                      </button>
+                    )}
+                    {rta > 0 && currentMonthData.totalUnderfunded > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => autoAssignUnderfunded(selectedMonth)}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12.5px] font-medium bg-[var(--surface-nested)] text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition"
+                      >
+                        <span>
+                          Quick-fund
+                          {' '}
+                          {formatCents(currentMonthData.totalUnderfunded)}
+                        </span>
+                      </button>
                     )}
                   </div>
-                );
-              })()}
+                )}
+              </div>
 
-              {/* Contextual Quick Action Pill */}
-              {(totalOverspent > 0 || rta > 0) && (
-                <div className="relative flex items-center gap-2 flex-wrap shrink-0">
-                  {totalOverspent > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setBudgetFilter('overspent')}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-semibold bg-[var(--danger-bg)] text-[var(--danger)] hover:opacity-85 active:scale-[0.98] apple-transition"
-                    >
-                      <AlertCircle className="w-3.5 h-3.5" />
-                      <span>
-                        Cover
-                        {' '}
-                        {formatCents(totalOverspent)}
-                      </span>
-                    </button>
-                  )}
-                  {rta > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setPaydayOpen(true)}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:scale-[0.98] apple-transition"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Plan This Cash</span>
-                    </button>
-                  )}
-                  {rta > 0 && currentMonthData.totalUnderfunded > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => autoAssignUnderfunded(selectedMonth)}
-                      className="apple-glass-btn flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[12.5px] font-medium apple-transition"
-                    >
-                      <span>
-                        Quick-Fund
-                        {' '}
-                        {formatCents(currentMonthData.totalUnderfunded)}
-                      </span>
-                    </button>
-                  )}
+              {/* Integrated Stats + Cash Flow Footer */}
+              <div className="px-6 py-3 border-t border-[var(--border-subtle)] bg-[var(--surface-nested)]/45 flex flex-wrap items-center justify-between gap-3 text-[12.5px]">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                  <span className="text-[var(--text-secondary)]">
+                    Planned
+                    {' '}
+                    <strong className="font-mono-num font-semibold text-[var(--text-primary)]">
+                      {formatCents(currentMonthData.totalAssigned)}
+                    </strong>
+                  </span>
+                  <span className="text-[var(--text-secondary)]">
+                    Spent
+                    {' '}
+                    <strong className="font-mono-num font-semibold text-[var(--text-primary)]">
+                      {formatCents(totalSpentCents)}
+                    </strong>
+                  </span>
+                  <span className="text-[var(--text-secondary)]">
+                    Goals
+                    {' '}
+                    <strong className="font-mono-num font-semibold text-[var(--positive)]">
+                      {targetsPct}
+                      %
+                    </strong>
+                  </span>
                 </div>
-              )}
+
+                {cashFlowSummary && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('cash')}
+                    className={`inline-flex items-center gap-1.5 font-medium hover:underline ${cashFlowSummary.tone}`}
+                  >
+                    <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{cashFlowSummary.text}</span>
+                    <ArrowRight className="w-3 h-3 shrink-0" />
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Slim 14-Day Cash Flow Strip */}
-            {cashFlowStrip && (
-              <button
-                type="button"
-                onClick={() => setActiveView('cash')}
-                className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-[14px] text-[13px] apple-transition ${cashFlowStrip.tone}`}
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <CalendarClock className="w-4 h-4 shrink-0" />
-                  <span className="truncate font-medium">{cashFlowStrip.text}</span>
-                </span>
-                <span className="inline-flex items-center gap-1 font-semibold shrink-0">
-                  <span>{cashFlowStrip.cta}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </span>
-              </button>
-            )}
-
-            {/* Household Pulse & CFO visible directly on < xl screens (desktop xl shows them in BudgetInspector) */}
-            <div className="xl:hidden space-y-4">
-              <HouseholdPulseCard />
-              <HouseholdCfoCard />
-            </div>
-
-            {/* Apple Segmented Filter Bar + Add Group */}
+            {/* Filter Bar + Add Group */}
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div
-                className="max-w-full overflow-x-auto inline-flex items-center py-[5px] px-[4px] rounded-[12px] bg-[var(--control-bg)]"
-                role="tablist"
+                className="max-w-full overflow-x-auto inline-flex items-center py-[4px] px-[4px] rounded-[11px] bg-[var(--control-bg)]"
+                role="group"
+                aria-label="Filter categories"
               >
                 {filterTabs.map((tab) => {
                   const active = budgetFilter === tab.id;
@@ -361,10 +391,11 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                     <button
                       type="button"
                       key={tab.id}
+                      aria-pressed={active}
                       onClick={() => setBudgetFilter(tab.id)}
-                      className={`px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-[8.5px] text-[13px] font-medium whitespace-nowrap shrink-0 apple-transition ${
+                      className={`px-3 sm:px-3.5 py-1.5 rounded-[8px] text-[12.5px] font-medium whitespace-nowrap shrink-0 apple-transition ${
                         active
-                          ? 'apple-pill-active text-[var(--text-primary)]'
+                          ? 'apple-pill-active text-[var(--text-primary)] font-semibold'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -407,7 +438,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                 <button
                   type="button"
                   onClick={() => setAddingGroup(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12.5px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] apple-transition"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition"
                 >
                   <FolderPlus className="w-3.5 h-3.5" />
                   <span>Add Group</span>
@@ -530,7 +561,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                         setDragOverCatId(null);
                         setDragOverGroupDropId(null);
                       }}
-                      className={`rounded-[20px] apple-card overflow-hidden apple-transition ${
+                      className={`rounded-[22px] apple-card overflow-hidden apple-transition ${
                         isGroupDragging ? 'opacity-50 scale-[0.99]' : ''
                       } ${
                         isHighlighted || isCatGroupDropTarget
@@ -673,20 +704,34 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                             dueLabel = `Due ${formatOrdinalDay(cat.dueDay)}`;
                           }
 
-                          const billIsFunded = !cat.isCreditCardPayment
-                            && tier === 'bill'
-                            && comp.overspendingType === 'none'
-                            && (schedInViewedMonth
-                              ? schedShortfall === 0
-                              : Boolean(cat.target) && comp.targetUnderfunded === 0);
-
                           const neededCents = Math.max(comp.targetUnderfunded, schedShortfall);
 
-                          let flexPaceColor = 'text-[var(--text-tertiary)]';
-                          if (flexPacing?.paceStatus === 'over') {
-                            flexPaceColor = 'text-[var(--danger)]';
-                          } else if (flexPacing?.paceStatus === 'fast') {
-                            flexPaceColor = 'text-[var(--warning)]';
+                          let contextualCue: { text: string; className: string } | null = null;
+                          if (!cat.isCreditCardPayment && neededCents > 0) {
+                            contextualCue = {
+                              text: `${formatCents(neededCents)} needed`,
+                              className: 'text-[var(--warning)] font-medium',
+                            };
+                          } else if (ccHealth && ccHealth.status === 'carrying_debt') {
+                            contextualCue = {
+                              text: `${formatCents(ccHealth.uncoveredDebt)} uncovered`,
+                              className: 'text-[var(--warning)] font-medium',
+                            };
+                          } else if (flexPacing?.paceStatus === 'over') {
+                            contextualCue = {
+                              text: 'Over pace',
+                              className: 'text-[var(--danger)] font-medium',
+                            };
+                          } else if (dueLabel) {
+                            contextualCue = {
+                              text: dueLabel,
+                              className: 'text-[var(--text-tertiary)]',
+                            };
+                          } else if (flexPacing && flexPacing.dailySafeRate > 0) {
+                            contextualCue = {
+                              text: `${formatCents(flexPacing.dailySafeRate)}/day left`,
+                              className: 'text-[var(--text-tertiary)] font-mono-num',
+                            };
                           }
 
                           let availPillClass = 'text-[var(--text-tertiary)]';
@@ -746,7 +791,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                                   setSelectedCategoryId(cat.id);
                                 }
                               }}
-                              className={`group/row grid grid-cols-[1fr_76px_80px] sm:grid-cols-[1fr_124px_112px_124px] items-center px-3.5 sm:px-5 py-3.5 cursor-pointer apple-transition ${
+                              className={`group/row grid grid-cols-[1fr_76px_80px] sm:grid-cols-[1fr_124px_112px_124px] items-center px-3.5 sm:px-5 py-3 cursor-pointer apple-transition ${
                                 isCatDragging ? 'opacity-40' : ''
                               } ${
                                 isCatDropTarget
@@ -756,72 +801,34 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                                 isSelected ? 'bg-[var(--row-selected)]' : 'hover:bg-[var(--row-hover)]'
                               }`}
                             >
-                              {/* Category Label + Studio Outlined Icon + Target Bar */}
+                              {/* Category Label + Calm Tonal Icon + Single Contextual Cue */}
                               <div className="min-w-0 pr-2 sm:pr-3">
-                                <div className="flex items-center gap-2 min-w-0">
+                                <div className="flex items-center gap-2.5 min-w-0">
                                   <span
-                                    className="cursor-grab active:cursor-grabbing text-[var(--text-tertiary)]/0 group-hover/row:text-[var(--text-tertiary)]/70 hover:!text-[var(--text-secondary)] -ml-1 p-0.5 rounded apple-transition shrink-0 hidden sm:inline-flex"
+                                    className="cursor-grab active:cursor-grabbing text-[var(--text-tertiary)]/0 group-hover/row:text-[var(--text-tertiary)]/70 hover:!text-[var(--text-secondary)] -ml-1.5 p-0.5 rounded apple-transition shrink-0 hidden sm:inline-flex"
                                     title="Drag to reorder or move to another group"
                                   >
                                     <GripVertical className="w-3.5 h-3.5" />
                                   </span>
-                                  {cat.isCreditCardPayment ? (
-                                    <CreditCard className="w-[17px] h-[17px] stroke-[1.75] text-[#A970FF] shrink-0" />
-                                  ) : (
-                                    (() => {
-                                      const v = getCategoryVisual(cat.name, group.name);
-                                      return (
-                                        <span className="shrink-0 flex items-center" style={{ color: v.color }}>
-                                          {v.icon}
-                                        </span>
-                                      );
-                                    })()
-                                  )}
+                                  <span className="w-7 h-7 rounded-[8px] bg-[var(--surface-nested)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
+                                    {cat.isCreditCardPayment ? (
+                                      <CreditCard className="w-[15px] h-[15px] stroke-[1.8]" />
+                                    ) : (
+                                      getCategoryVisual(cat.name, group.name).icon
+                                    )}
+                                  </span>
                                   <span className="text-[14px] font-medium text-[var(--text-primary)] truncate">
                                     {cat.name}
                                   </span>
-                                  {dueLabel && (
-                                    <span className="hidden md:inline px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--surface-nested)] text-[var(--text-tertiary)] shrink-0">
-                                      {dueLabel}
-                                    </span>
-                                  )}
-                                  {billIsFunded && (
-                                    <span className="hidden md:inline text-[12px] font-medium text-[var(--positive)] shrink-0">
-                                      Funded ✓
-                                    </span>
-                                  )}
-                                  {!cat.isCreditCardPayment && neededCents > 0 && (
-                                    <span className="hidden md:inline text-[12.5px] font-medium text-[var(--warning)] shrink-0">
-                                      {formatCents(neededCents)}
-                                      {' '}
-                                      needed
-                                    </span>
-                                  )}
-                                  {ccHealth && ccHealth.status === 'cash_backed' && (
-                                    <span className="hidden md:inline text-[11.5px] font-medium text-[var(--positive)] shrink-0">
-                                      Cash-backed ✓
-                                    </span>
-                                  )}
-                                  {ccHealth && ccHealth.status === 'carrying_debt' && (
-                                    <span className="hidden md:inline text-[11.5px] font-medium text-[var(--warning)] shrink-0">
-                                      {formatCents(ccHealth.uncoveredDebt)}
-                                      {' '}
-                                      uncovered
-                                    </span>
-                                  )}
-                                  {flexPacing && (flexPacing.paceStatus === 'over' || flexPacing.dailySafeRate > 0) && (
-                                    <span
-                                      className={`hidden md:inline text-[11.5px] font-mono-num shrink-0 ${flexPaceColor}`}
-                                    >
-                                      {flexPacing.paceStatus === 'over'
-                                        ? 'Over plan'
-                                        : `${formatCents(flexPacing.dailySafeRate)}/day left`}
+                                  {contextualCue && (
+                                    <span className={`hidden md:inline text-[11.5px] shrink-0 ${contextualCue.className}`}>
+                                      {contextualCue.text}
                                     </span>
                                   )}
                                 </div>
                               </div>
 
-                              {/* Editable Assigned Amount in Apple System Blue */}
+                              {/* Editable Assigned Amount */}
                               <div className="text-right">
                                 {isEditingAssigned ? (
                                   <input
@@ -846,7 +853,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                                       setSelectedCategoryId(cat.id);
                                       startEditingAssigned(cat, comp.assigned);
                                     }}
-                                    className="px-2 py-1 -mr-2 rounded-lg font-mono-num text-[13.5px] sm:text-[14px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] apple-transition"
+                                    className="px-2 py-1 -mr-2 rounded-lg font-mono-num text-[13.5px] sm:text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-nested)] apple-transition"
                                     title="Click to edit (supports +50, -20, 400/2)"
                                   >
                                     {formatCents(comp.assigned)}
@@ -942,7 +949,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                                 setAddingCatGroupId(group.id);
                                 setNewCatName('');
                               }}
-                              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--accent)] hover:opacity-80 apple-transition"
+                              className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] apple-transition"
                             >
                               <Plus className="w-3.5 h-3.5 stroke-[2.4]" />
                               <span>Add Category</span>

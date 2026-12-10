@@ -39,7 +39,7 @@ export const PaycheckSummaryBar: React.FC<PaycheckSummaryBarProps> = ({
   return (
     <section
       aria-label="Paycheck risk and cash summary"
-      className="rounded-[22px] apple-card px-5 py-5 sm:px-6 sm:py-5"
+      className="rounded-[24px] apple-card px-5 py-5 sm:px-6 sm:py-5"
     >
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="space-y-1.5 min-w-0">
@@ -60,7 +60,7 @@ export const PaycheckSummaryBar: React.FC<PaycheckSummaryBarProps> = ({
               ) : (
                 <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.2]" />
               )}
-              <span>{isHighRisk ? 'HIGH RISK' : 'LOW RISK'}</span>
+              <span>{isHighRisk ? 'High Risk' : 'On Track'}</span>
             </span>
           </div>
 

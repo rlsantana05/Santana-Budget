@@ -168,7 +168,7 @@ export const FinancialVitalsPanel: React.FC = () => {
         <section className="rounded-[22px] apple-card p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[13px] font-semibold text-[var(--text-secondary)] flex items-center gap-1.5">
-              <CreditCard className="w-4 h-4 text-[#AF52DE]" />
+              <CreditCard className="w-4 h-4 text-[var(--text-secondary)]" />
               <span>Credit Card Coverage</span>
             </span>
             <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold ${floatBg}`}>
@@ -222,7 +222,7 @@ export const FinancialVitalsPanel: React.FC = () => {
       <section className="rounded-[22px] apple-card p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-[var(--accent)]" />
+            <SlidersHorizontal className="w-4 h-4 text-[var(--text-secondary)]" />
             <div>
               <h3 className="font-display font-semibold text-[16px] text-[var(--text-primary)]">
                 What-If Simulator
@@ -263,7 +263,7 @@ export const FinancialVitalsPanel: React.FC = () => {
                   setExpenseDelta(0);
                   setCashDelta(0);
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold text-[var(--accent)] bg-[var(--accent-soft)]"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold text-[var(--text-primary)] bg-[var(--control-bg)] hover:bg-[var(--row-selected)] apple-transition"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Reset</span>
@@ -293,7 +293,7 @@ export const FinancialVitalsPanel: React.FC = () => {
               step={50}
               value={Math.min(3000, Math.max(-2000, incomeDelta))}
               onChange={(e) => setIncomeDelta(Number(e.target.value))}
-              className="w-full accent-[var(--accent)]"
+              className="studio-slider w-full"
             />
           </div>
 
@@ -317,7 +317,7 @@ export const FinancialVitalsPanel: React.FC = () => {
               step={25}
               value={Math.min(2000, Math.max(-1500, expenseDelta))}
               onChange={(e) => setExpenseDelta(Number(e.target.value))}
-              className="w-full accent-[var(--accent)]"
+              className="studio-slider w-full"
             />
           </div>
 
@@ -341,7 +341,7 @@ export const FinancialVitalsPanel: React.FC = () => {
               step={100}
               value={Math.min(10000, Math.max(-5000, cashDelta))}
               onChange={(e) => setCashDelta(Number(e.target.value))}
-              className="w-full accent-[var(--accent)]"
+              className="studio-slider w-full"
             />
           </div>
         </div>

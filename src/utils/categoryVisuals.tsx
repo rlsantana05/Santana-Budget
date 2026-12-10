@@ -30,16 +30,16 @@ import {
 } from 'lucide-react';
 import type { Transaction } from '../types/budget';
 
-// Studio Luminous Pastel Spectrum
+// Curated Restrained Editorial Palette
 export const STUDIO_COLORS = {
-  blue: '#7B9CFF', // Periwinkle Blue (Audio Overview)
-  mint: '#4CD98B', // Mint Green (Video Overview)
-  pink: '#F06292', // Rose Pink (Slide Deck / Reports)
-  violet: '#A970FF', // Soft Violet (Mind Map)
-  gold: '#D99B26', // Rich Amber Gold (readable on both light & dark)
-  cyan: '#4DD0E1', // Soft Aqua Cyan (Quiz)
-  coral: '#FF7A7A', // Soft Coral
-  slate: '#9AA0A6', // Calm Neutral
+  blue: '#4A6FA5',
+  mint: '#2E8B57',
+  pink: '#C06C84',
+  violet: '#7C6A9E',
+  gold: '#B8862D',
+  cyan: '#3A8D99',
+  coral: '#C85A53',
+  slate: '#7D7B74',
 } as const;
 
 export const STUDIO_GROUP_COLORS = [
@@ -62,7 +62,7 @@ export interface CategoryVisual {
 }
 
 export function getCategoryVisual(categoryName: string, groupName: string = ''): CategoryVisual {
-  const cls = 'w-[17px] h-[17px] stroke-[1.75]';
+  const cls = 'w-[15px] h-[15px] stroke-[1.8]';
   const cat = categoryName.toLowerCase();
   const grp = groupName.toLowerCase();
 
@@ -164,7 +164,7 @@ export function getTransactionVisual(
   categoryName: string,
   groupName: string,
 ): CategoryVisual {
-  const cls = 'w-[17px] h-[17px] stroke-[1.75]';
+  const cls = 'w-[15px] h-[15px] stroke-[1.8]';
   if (tx.transferAccountId) {
     return { icon: <ArrowLeftRight className={cls} />, color: STUDIO_COLORS.cyan };
   }

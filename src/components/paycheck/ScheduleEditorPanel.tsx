@@ -294,11 +294,11 @@ export const ScheduleEditorPanel: React.FC<ScheduleEditorPanelProps> = ({
             const lockedLastDate = selected && isLastRemainingDate;
 
             const dayClass = selected
-              ? 'bg-[var(--accent)] text-white font-semibold shadow-[0_2px_8px_rgba(0,122,255,0.26)]'
+              ? 'cta-primary font-semibold'
               : 'bg-[var(--surface-nested)] border border-transparent text-[var(--text-primary)] font-medium hover:border-[var(--border-strong)]';
 
             const dotClass = selected
-              ? 'bg-white/80'
+              ? 'bg-[var(--ink-cta-text)]/80'
               : 'bg-[var(--text-tertiary)]';
 
             return (

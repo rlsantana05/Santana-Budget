@@ -24,7 +24,6 @@ import {
   inferCategoryTier,
 } from '../../engine/budgetEngine';
 import type { CategoryTier, TargetType } from '../../types/budget';
-import { HouseholdPulseCard } from './HouseholdPulseCard';
 import { HouseholdCfoCard } from './HouseholdCfoCard';
 import {
   addMonths,
@@ -159,25 +158,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
     setEditingTarget(false);
   };
 
-  // Summary Metrics
   const rta = currentMonthData.readyToAssign;
-  const totalPool = Math.max(0, currentMonthData.totalAssigned + Math.max(0, rta));
-  const allocatedPct = totalPool > 0 ? Math.min(100, Math.round((currentMonthData.totalAssigned / totalPool) * 100)) : 0;
-
-  const regularCatsWithTargets = state.categories.filter((c) => !c.isCreditCardPayment && c.target);
-  const fundedTargetsCount = regularCatsWithTargets.filter(
-    (c) => (currentMonthData.categories[c.id]?.targetUnderfunded ?? 0) === 0,
-  ).length;
-  const targetsPct = regularCatsWithTargets.length > 0
-    ? Math.round((fundedTargetsCount / regularCatsWithTargets.length) * 100)
-    : 100;
-
-  const totalSpentCents = Object.values(currentMonthData.categories)
-    .filter((c) => {
-      const cat = state.categories.find((x) => x.id === c.categoryId);
-      return cat && !cat.isCreditCardPayment && c.activity < 0;
-    })
-    .reduce((s, c) => s + Math.abs(c.activity), 0);
 
   const sortedGroups = [...state.categoryGroups].sort(
     (a, b) => (a.isIncomeGroup ? -1 : 0) - (b.isIncomeGroup ? -1 : 0) || a.sortOrder - b.sortOrder,
@@ -185,125 +166,44 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
 
   // Month Overview Mode
   if (!selectedCat || !catComputed) {
-    let statusText = { label: 'On track', cls: 'text-[var(--positive)]' };
-    if (rta < 0) {
-      statusText = { label: 'Over-planned', cls: 'text-[var(--danger)]' };
-    } else if (rta === 0) {
-      statusText = { label: 'Balanced', cls: 'text-[var(--positive)]' };
-    }
-
-    let rtaInsight: React.ReactNode = (
-      <>
-        Every dollar in
-        {' '}
-        {formatMonthLabel(selectedMonth, 'long')}
-        {' '}
-        has a job. You&apos;re
-        completely balanced.
-      </>
-    );
-    if (rta > 0) {
-      rtaInsight = (
-        <>
-          Plan your remaining
-          {' '}
-          <strong className="font-mono-num font-semibold text-[var(--positive)]">
-            {formatCents(rta)}
-          </strong>
-          {' '}
-          into Bills, Goals, or Flex Spending so every dollar has a job.
-        </>
-      );
-    } else if (rta < 0) {
-      rtaInsight = (
-        <>
-          You&apos;ve planned
-          {' '}
-          <strong className="font-mono-num font-semibold text-[var(--danger)]">
-            {formatCents(Math.abs(rta))}
-          </strong>
-          {' '}
-          more than cash on hand. Trim a category so every dollar is backed by cash.
-        </>
-      );
-    }
-
     return (
-      <aside className="w-full xl:w-[336px] shrink-0 space-y-4">
-        <HouseholdPulseCard />
+      <aside className="w-full xl:w-[328px] shrink-0 space-y-4">
+        <div className="flex items-center justify-between xl:hidden">
+          <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
+            Budget Brief
+          </span>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close brief"
+              className="p-1.5 rounded-full text-[var(--text-secondary)] hover:bg-[var(--control-bg)]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
         <HouseholdCfoCard />
 
-        {/* Card 1: Monthly Summary — Clean whitespace + 1px dividers, no progress bars */}
-        <div className="rounded-[20px] apple-card p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display font-semibold text-[16px] text-[var(--text-primary)]">
-              Monthly Summary
-            </h2>
-            <div className="flex items-center gap-2">
-              <span className={`text-[13px] font-semibold ${statusText.cls}`}>
-                {statusText.label}
-              </span>
-              {onClose && (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="xl:hidden p-1 rounded-full text-[var(--text-secondary)] hover:bg-[var(--control-bg)]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
+        {/* Groups & Quick Fill Card */}
+        <div className="rounded-[22px] apple-card p-5 space-y-3.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h3 className="font-display font-semibold text-[15px] text-[var(--text-primary)]">
+              Groups
+            </h3>
+            <span className="text-[11.5px] text-[var(--text-tertiary)]">Drag to reorder</span>
           </div>
 
-          {/* 2 Clean Stat Columns separated by vertical hairline */}
-          <div className="grid grid-cols-2 gap-4 py-3.5 border-y border-[var(--border-subtle)]">
-            <div>
-              <div className="text-[13px] text-[var(--text-secondary)]">Total planned</div>
-              <div className="font-mono-num font-bold text-[22px] text-[var(--text-primary)] mt-1 tracking-[-0.025em]">
-                {formatCents(currentMonthData.totalAssigned)}
-              </div>
-            </div>
-            <div className="pl-4 border-l border-[var(--border-subtle)]">
-              <div className="text-[13px] text-[var(--text-secondary)]">Total spent</div>
-              <div className="font-mono-num font-bold text-[22px] text-[var(--text-primary)] mt-1 tracking-[-0.025em]">
-                {formatCents(totalSpentCents)}
-              </div>
-            </div>
-          </div>
-
-          {/* Clean Allocation & Target Summary */}
-          <div className="space-y-2 text-[13px]">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-[var(--text-secondary)]">Cash planned</span>
-              <span className="font-mono-num font-semibold text-[var(--text-primary)]">
-                {allocatedPct}
-                %
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-[var(--text-secondary)]">Goals funded</span>
-              <span className="font-mono-num font-semibold text-[var(--positive)]">
-                {targetsPct}
-                %
-              </span>
-            </div>
-          </div>
-
-          {/* Zero-Based Insight separated by hairline (no nested box) */}
-          <div className="pt-4 border-t border-[var(--border-subtle)] space-y-3">
-            <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-              {rtaInsight}
-            </p>
-
-            {/* Quick Auto-Assign Actions */}
+          {(currentMonthData.totalUnderfunded > 0 || prevAssigned > 0 || (rta > 0 && onOpenPaydayRitual)) && (
             <div className="flex items-center gap-2">
               {currentMonthData.totalUnderfunded > 0 && (
                 <button
                   type="button"
                   onClick={() => autoAssignUnderfunded(selectedMonth)}
-                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-[13px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)] hover:opacity-85 apple-transition"
+                  className="cta-primary flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold active:scale-[0.98] apple-transition"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <Sparkles className="w-3 h-3" />
                   <span>
                     Fund
                     {' '}
@@ -315,9 +215,9 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                 <button
                   type="button"
                   onClick={onOpenPaydayRitual}
-                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-[13px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)] hover:opacity-85 apple-transition"
+                  className="cta-primary flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold active:scale-[0.98] apple-transition"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <Sparkles className="w-3 h-3" />
                   <span>
                     Plan
                     {' '}
@@ -325,37 +225,19 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                   </span>
                 </button>
               )}
-              {currentMonthData.totalUnderfunded <= 0 && (rta <= 0 || !onOpenPaydayRitual) && (
+              {prevAssigned > 0 && (
                 <button
                   type="button"
-                  disabled
-                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-[13px] font-semibold bg-[var(--surface-nested)] text-[var(--text-tertiary)] pointer-events-none"
+                  onClick={() => autoAssignLastMonthAssigned(selectedMonth)}
+                  className="px-3 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] apple-transition"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>All Funded ✓</span>
+                  Match last mo
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => autoAssignLastMonthAssigned(selectedMonth)}
-                disabled={prevAssigned <= 0}
-                className="px-3 py-2 rounded-full text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] disabled:opacity-35 disabled:pointer-events-none apple-transition"
-              >
-                Match last mo
-              </button>
             </div>
-          </div>
-        </div>
+          )}
 
-        {/* Card 2: Categories Quick Jump & Drag-to-Reorder Card */}
-        <div className="rounded-[20px] apple-card p-5 space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
-              Categories
-            </h3>
-            <span className="text-[13px] text-[var(--text-tertiary)]">Drag to reorder</span>
-          </div>
-          <div className="space-y-0.5">
+          <div className="space-y-0.5 pt-1 border-t border-[var(--border-subtle)]">
             {sortedGroups.map((grp, idx) => {
               const grpCats = state.categories.filter((c) => c.groupId === grp.id);
               const grpAvail = grpCats.reduce(
@@ -363,7 +245,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                 0,
               );
               const dotColor = grp.isIncomeGroup
-                ? '#30D158'
+                ? 'var(--positive)'
                 : GROUP_DOT_COLORS[idx % GROUP_DOT_COLORS.length];
               const isPinned = !!grp.isIncomeGroup;
               const isActive = activeGroupId === grp.id;
@@ -428,15 +310,15 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                       isDragging ? 'opacity-40' : ''
                     } ${
                       isActive
-                        ? 'bg-[var(--row-selected)] text-[var(--accent)] font-semibold'
+                        ? 'bg-[var(--row-selected)] text-[var(--text-primary)] font-semibold'
                         : 'text-[var(--text-primary)]/90 hover:bg-[var(--row-hover)]'
                     }`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       {isPinned ? (
-                        <Lock className="w-3.5 h-3.5 text-[var(--text-tertiary)]/55 shrink-0 -ml-1" />
+                        <Lock className="w-3 h-3 text-[var(--text-tertiary)]/60 shrink-0 -ml-0.5" />
                       ) : (
-                        <GripVertical className="w-3.5 h-3.5 opacity-0 group-hover/sum:opacity-100 text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] cursor-grab active:cursor-grabbing shrink-0 -ml-1 apple-transition" />
+                        <GripVertical className="w-3 h-3 opacity-0 group-hover/sum:opacity-100 text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] cursor-grab active:cursor-grabbing shrink-0 -ml-0.5 apple-transition" />
                       )}
                       <span
                         className="w-2 h-2 rounded-full shrink-0"
@@ -444,7 +326,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                       />
                       <span className="truncate">{grp.name}</span>
                     </span>
-                    <span className="font-mono-num text-[13px] text-[var(--text-secondary)] shrink-0">
+                    <span className="font-mono-num text-[12.5px] text-[var(--text-secondary)] shrink-0">
                       {formatCents(grpAvail)}
                     </span>
                   </button>
@@ -484,8 +366,8 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
   }
 
   return (
-    <aside className="w-full xl:w-[336px] shrink-0 space-y-4">
-      <div className="rounded-[20px] apple-card p-5 space-y-5">
+    <aside className="w-full xl:w-[328px] shrink-0 space-y-4">
+      <div className="rounded-[22px] apple-card p-5 space-y-5">
         {/* Back to Summary + Category Actions */}
         <div className="flex items-center justify-between">
           <button
@@ -708,7 +590,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
           onClick={() => (catComputed.available < 0
             ? onOpenMoveMoney('rta', selectedCat.id, Math.abs(catComputed.available))
             : onOpenMoveMoney(selectedCat.id))}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-full text-[13px] font-semibold bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] active:scale-[0.98] apple-transition"
+          className="cta-primary w-full flex items-center justify-center gap-2 px-4 py-2 rounded-full text-[13px] font-semibold active:scale-[0.98] apple-transition"
         >
           <ArrowRightLeft className="w-3.5 h-3.5" />
           <span>{catComputed.available < 0 ? 'Cover Overdrawn Category' : 'Move Money'}</span>
@@ -1015,7 +897,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="px-3.5 py-1 rounded-full text-[12px] font-semibold text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)]"
+                      className="cta-primary px-3.5 py-1 rounded-full text-[12px] font-semibold"
                     >
                       Save
                     </button>

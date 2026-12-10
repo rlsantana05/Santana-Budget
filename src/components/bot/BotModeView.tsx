@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRightLeft,
   BarChart2,
-  Bot,
   LayoutGrid,
   Loader2,
   Repeat,
@@ -28,7 +27,9 @@ import {
   emitDeterministicScript,
   routePromptDeterministically,
 } from '../../engine/sduiTools';
-import { formatCents, generateId, getTodayISO } from '../../utils/format';
+import {
+  formatCents, formatMonthLabel, generateId, getTodayISO,
+} from '../../utils/format';
 import { SduiBlockRenderer } from './componentRegistry';
 
 interface ChatTurn {
@@ -71,14 +72,14 @@ const QUICK_ACTIONS: Array<{
   {
     id: 'flag_subscriptions',
     testId: 'bot-quick-flag-subscriptions',
-    label: 'Flag Subscriptions',
+    label: 'Subscriptions',
     promptLabel: 'Flag subscriptions and price creep',
     icon: <Repeat className="w-3.5 h-3.5" />,
   },
   {
     id: 'rebalance_plan',
     testId: 'bot-quick-rebalance-plan',
-    label: 'Rebalance Plan',
+    label: 'Rebalance',
     promptLabel: 'Suggest an envelope rebalance',
     icon: <ArrowRightLeft className="w-3.5 h-3.5" />,
   },
@@ -125,7 +126,7 @@ export const BotModeView: React.FC = () => {
       id: generateId('pulse'),
       role: 'assistant',
       title: 'Morning Pulse',
-      meta: `Morning Pulse · ${res.latencyMs}ms`,
+      meta: formatMonthLabel(selectedMonth, 'long'),
       blocks: res.blocks,
       followUps: res.followUps,
     };
@@ -203,7 +204,7 @@ export const BotModeView: React.FC = () => {
     appendAssistantTurn(
       action.promptLabel,
       action.label,
-      `Instant SDUI · ${res.latencyMs}ms`,
+      formatMonthLabel(selectedMonth, 'long'),
       res.blocks,
       res.followUps,
     );
@@ -220,7 +221,7 @@ export const BotModeView: React.FC = () => {
     appendAssistantTurn(
       `Drill into ${scope}`,
       `${scope} Breakdown`,
-      `Instant Drilldown · ${res.latencyMs}ms`,
+      formatMonthLabel(targetMonth, 'long'),
       res.blocks,
       res.followUps,
     );
@@ -239,12 +240,12 @@ export const BotModeView: React.FC = () => {
       {
         id: generateId('msg'),
         role: 'assistant',
-        title: 'Transfer Executed',
-        meta: 'Transfer Executed',
+        title: 'Transfer Complete',
+        meta: 'Completed',
         blocks: [
           {
             type: 'text',
-            content: `Approved transfer: moved ${formatCents(action.amountCents)} from ${action.fromName} to ${action.toName}.`,
+            content: `Moved ${formatCents(action.amountCents)} from ${action.fromName} to ${action.toName}.`,
           },
         ],
       },
@@ -310,14 +311,14 @@ export const BotModeView: React.FC = () => {
         payload = routePromptDeterministically(trimmed, state, selectedMonth, todayISO);
       }
 
-      const sourceLabel = payload.source === 'llm'
-        ? `AI Router (${payload.model ?? 'LLM'}) · ${payload.latencyMs}ms`
-        : `Instant Router · ${payload.latencyMs}ms`;
+      const sourceLabel = payload.source === 'llm' && payload.model
+        ? payload.model
+        : formatMonthLabel(selectedMonth, 'long');
 
       pushResponseTurn(payload, sourceLabel);
     } catch {
       const fallback = routePromptDeterministically(trimmed, state, selectedMonth, todayISO);
-      pushResponseTurn(fallback, `Local Router · ${fallback.latencyMs}ms`);
+      pushResponseTurn(fallback, formatMonthLabel(selectedMonth, 'long'));
     } finally {
       setIsSending(false);
     }
@@ -362,21 +363,21 @@ export const BotModeView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col max-w-[1380px] w-full mx-auto px-4 lg:px-7 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-6">
+    <div className="flex-1 min-h-0 flex flex-col max-w-[1320px] w-full mx-auto px-4 lg:px-8 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-6">
       {/* Header + Quick-Action Strip */}
-      <div className="py-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] shrink-0">
+      <div className="pt-4 pb-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center">
-            <Bot className="w-4 h-4" />
+          <div className="w-8 h-8 rounded-[10px] bg-[var(--surface)] border border-[var(--border)] text-[var(--text-primary)] flex items-center justify-center">
+            <Sparkles className="w-4 h-4" />
           </div>
           <div>
             <div className="font-display font-semibold text-[15px] text-[var(--text-primary)] leading-tight">
-              Budget Bot · Living Canvas
+              Assistant
             </div>
-            <div className="text-[11.5px] text-[var(--text-tertiary)]">
-              {botStatus.llmConfigured
-                ? `Live AI Router (${botStatus.model}) + Instant SDUI Scripts`
-                : 'Proactive Pulse · Instant SDUI Scripts · What-If Simulator'}
+            <div className="text-[12px] text-[var(--text-tertiary)]">
+              {botStatus.llmConfigured && botStatus.model
+                ? `${formatMonthLabel(selectedMonth, 'long')} · ${botStatus.model}`
+                : `${formatMonthLabel(selectedMonth, 'long')} · Briefings & Scenarios`}
             </div>
           </div>
         </div>
@@ -384,35 +385,34 @@ export const BotModeView: React.FC = () => {
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--surface)] border border-[var(--border)] apple-transition"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] apple-transition"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset Pulse</span>
+          <span>New session</span>
         </button>
       </div>
 
-      {/* Deterministic Quick-Action Bar (<150ms, zero LLM latency) */}
-      <div className="py-2.5 flex items-center gap-2 flex-wrap shrink-0">
+      {/* Quick Prompts */}
+      <div className="pb-3.5 flex items-center gap-1.5 flex-wrap shrink-0">
         {QUICK_ACTIONS.map((action) => (
           <button
             key={action.id}
             type="button"
             data-testid={action.testId}
             onClick={() => handleQuickAction(action)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium bg-[var(--surface)] border border-[var(--border)] text-[var(--text-primary)] hover:border-[var(--accent)]/60 hover:bg-[var(--accent-soft)]/50 active:scale-[0.98] apple-transition"
-            style={{ boxShadow: 'var(--shadow-pill)' }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium bg-[var(--surface)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] active:scale-[0.98] apple-transition"
           >
-            <span className="text-[var(--accent)]">{action.icon}</span>
+            <span className="text-[var(--text-tertiary)]">{action.icon}</span>
             <span>{action.label}</span>
           </button>
         ))}
       </div>
 
-      {/* Split-Stage Workspace: Left Conversation Rail + Right Living Canvas */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-4 pt-1">
+      {/* Split Workspace: Left Conversation Rail + Right Frameless Canvas */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-6">
         {/* Left Rail: Conversation Stream, Follow-Up Chips & Prompt Composer */}
-        <section className="w-full lg:w-[370px] xl:w-[400px] lg:shrink-0 flex-1 lg:flex-initial min-h-0 flex flex-col rounded-[20px] apple-card p-3.5">
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3.5 py-1">
+        <section className="w-full lg:w-[356px] xl:w-[380px] lg:shrink-0 flex-1 lg:flex-initial min-h-0 flex flex-col rounded-[22px] apple-card p-4">
+          <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-4 py-1">
             {turns.map((turn) => {
               const textBlocks = getTurnTextBlocks(turn);
               const uiBlocks = getTurnUiBlocks(turn);
@@ -423,29 +423,28 @@ export const BotModeView: React.FC = () => {
                   className={`flex flex-col ${turn.role === 'user' ? 'items-end' : 'items-start'}`}
                 >
                   {turn.role === 'user' ? (
-                    <div className="max-w-[88%] rounded-[16px] rounded-br-[5px] px-3.5 py-2 bg-[var(--accent)] text-white text-[13px] font-medium">
+                    <div className="cta-primary max-w-[88%] rounded-[16px] rounded-br-[5px] px-3.5 py-2 text-[13px] font-medium">
                       {textBlocks[0]?.content ?? ''}
                     </div>
                   ) : (
                     <div className="w-full space-y-2">
-                      {turn.meta && (
+                      {(turn.title || uiBlocks.length > 0) && (
                         <div className="flex items-center justify-between gap-2">
-                          <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-tertiary)]">
-                            <Sparkles className="w-3 h-3 text-[var(--accent)]" />
-                            <span>{turn.meta}</span>
-                          </div>
+                          <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">
+                            {turn.title ?? 'Assistant'}
+                          </span>
                           {uiBlocks.length > 0 && (
                             <button
                               type="button"
                               onClick={() => setStageTurnId(turn.id)}
                               className={`hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold apple-transition ${
                                 isOnStage
-                                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                  ? 'bg-[var(--row-selected)] text-[var(--text-primary)]'
                                   : 'bg-[var(--control-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                               }`}
                             >
                               <LayoutGrid className="w-3 h-3" />
-                              <span>{isOnStage ? 'On stage' : `${uiBlocks.length} cards`}</span>
+                              <span>{isOnStage ? 'Viewing' : `${uiBlocks.length} cards`}</span>
                             </button>
                           )}
                         </div>
@@ -462,7 +461,7 @@ export const BotModeView: React.FC = () => {
                         ))}
                       </div>
 
-                      {/* Inline SDUI Cards on Mobile Viewports (< lg) */}
+                      {/* Inline Cards on Mobile Viewports (< lg) */}
                       {uiBlocks.length > 0 && (
                         <div className="lg:hidden space-y-2.5 pt-1">
                           {uiBlocks.map((block) => {
@@ -485,8 +484,8 @@ export const BotModeView: React.FC = () => {
 
             {isSending && (
               <div className="inline-flex items-center gap-2 text-[12px] text-[var(--text-tertiary)]">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
-                <span>Routing intent and verifying numbers...</span>
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--text-primary)]" />
+                <span>Checking your numbers...</span>
               </div>
             )}
             <div ref={scrollEndRef} />
@@ -503,7 +502,7 @@ export const BotModeView: React.FC = () => {
                   key={chip.id}
                   type="button"
                   onClick={() => handleFollowUpClick(chip)}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--control-bg)] hover:bg-[var(--accent-soft)] text-[var(--text-secondary)] hover:text-[var(--accent)] apple-transition"
+                  className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--control-bg)] hover:bg-[var(--row-selected)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] apple-transition"
                 >
                   {chip.label}
                 </button>
@@ -520,25 +519,25 @@ export const BotModeView: React.FC = () => {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask anything or test 'What if I spend $400?'..."
-              aria-label="Ask Budget Bot"
-              className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-[var(--surface)] border border-[var(--border-strong)] text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+              placeholder='Ask anything or test "What if $400?"...'
+              aria-label="Ask Assistant"
+              className="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-[var(--surface-nested)] border border-[var(--border)] text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--border-strong)]"
             />
             <button
               type="submit"
               disabled={!input.trim() || isSending}
               aria-label="Send message"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-40 active:scale-[0.97] apple-transition shrink-0"
+              className="cta-primary inline-flex items-center justify-center w-9 h-9 rounded-full disabled:opacity-35 active:scale-[0.97] apple-transition shrink-0"
             >
               <Send className="w-4 h-4" />
             </button>
           </form>
         </section>
 
-        {/* Right Living Stage (Desktop lg+): Spacious Animated SDUI Dashboard Grid */}
+        {/* Right Visual Canvas (Desktop lg+): Frameless Stage */}
         <section
           data-testid="bot-living-stage"
-          className="hidden lg:flex flex-1 min-w-0 flex-col rounded-[22px] bg-[var(--surface-nested)]/70 border border-[var(--border-subtle)] p-5 overflow-y-auto"
+          className="hidden lg:flex flex-1 min-w-0 flex-col overflow-y-auto pr-1"
         >
           <AnimatePresence mode="wait">
             <motion.div
@@ -547,29 +546,28 @@ export const BotModeView: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2, ease: 'easeOut' }}
-              className="space-y-4"
+              className="space-y-4 pb-6"
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start justify-between gap-3 px-0.5">
                 <div className="min-w-0 space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--accent)]">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{stageTurn?.title ?? 'Living Stage'}</span>
-                  </div>
+                  <h2 className="font-display font-semibold text-[18px] text-[var(--text-primary)] tracking-[-0.02em]">
+                    {stageTurn?.title ?? 'Overview'}
+                  </h2>
                   {stageTextBlocks[0] && (
-                    <p className="text-[13.5px] text-[var(--text-secondary)] leading-relaxed">
+                    <p className="text-[13.5px] text-[var(--text-secondary)] leading-relaxed max-w-2xl">
                       {stageTextBlocks[0].content}
                     </p>
                   )}
                 </div>
                 {stageTurn?.meta && (
-                  <span className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--surface)] border border-[var(--border-subtle)] text-[var(--text-tertiary)]">
+                  <span className="shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[var(--surface)] border border-[var(--border)] text-[var(--text-tertiary)]">
                     {stageTurn.meta}
                   </span>
                 )}
               </div>
 
               {stageUiBlocks.length > 0 ? (
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5 items-start">
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
                   {stageUiBlocks.map((block) => {
                     const blockKey = `${stageTurn?.id ?? 'stage'}_ui_${block.component}_${JSON.stringify(block.props)}`;
                     return (
@@ -583,8 +581,8 @@ export const BotModeView: React.FC = () => {
                   })}
                 </div>
               ) : (
-                <div className="rounded-[18px] apple-card p-6 text-center text-[13px] text-[var(--text-tertiary)]">
-                  Click any Quick Action above or ask a question on the left to populate the Living Stage.
+                <div className="rounded-[20px] apple-card p-8 text-center text-[13px] text-[var(--text-tertiary)]">
+                  Choose a quick prompt above or ask a question on the left to inspect your numbers.
                 </div>
               )}
             </motion.div>
