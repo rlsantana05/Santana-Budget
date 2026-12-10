@@ -100,8 +100,15 @@ export const FinancialVitalsPanel: React.FC = () => {
   }
 
   let runwayColor = 'text-[var(--danger)]';
-  if (vitals.runwayDays >= 45) runwayColor = 'text-[var(--positive)]';
-  else if (vitals.runwayDays >= 20) runwayColor = 'text-[var(--warning)]';
+  let runwayBarColor = 'bg-[var(--danger)]';
+  if (vitals.runwayDays >= 45) {
+    runwayColor = 'text-[var(--positive)]';
+    runwayBarColor = 'bg-[var(--positive)]';
+  } else if (vitals.runwayDays >= 20) {
+    runwayColor = 'text-[var(--warning)]';
+    runwayBarColor = 'bg-[var(--warning)]';
+  }
+  const runwayGaugePct = Math.min(100, Math.max(0, Math.round((vitals.runwayDays / 90) * 100)));
 
   let deltaRunwayClass = 'text-[var(--text-secondary)]';
   if (sim.runwayDeltaDays > 0) deltaRunwayClass = 'text-[var(--positive)]';
@@ -134,6 +141,33 @@ export const FinancialVitalsPanel: React.FC = () => {
             <span className="text-[13px] text-[var(--text-secondary)]">
               of essential bills covered right now
             </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="relative h-1.5 w-full rounded-full bg-[var(--control-bg)] overflow-visible">
+              <div
+                className={`h-full rounded-full apple-transition ${runwayBarColor}`}
+                style={{ width: `${Math.max(vitals.runwayDays > 0 ? 3 : 0, runwayGaugePct)}%` }}
+              />
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -bottom-0.5 w-[1.5px] bg-[var(--text-tertiary)]/50"
+                style={{ left: '33.3%' }}
+                title="30-day target"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -bottom-0.5 w-[1.5px] bg-[var(--text-tertiary)]/50"
+                style={{ left: '66.6%' }}
+                title="60-day cushion"
+              />
+            </div>
+            <div className="flex items-center justify-between text-[10.5px] font-mono-num text-[var(--text-tertiary)]">
+              <span>0d</span>
+              <span>30d</span>
+              <span>60d</span>
+              <span>90d+</span>
+            </div>
           </div>
 
           <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5 text-[12.5px]">
@@ -237,21 +271,33 @@ export const FinancialVitalsPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => setExpenseDelta(450)}
-              className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] text-[var(--text-secondary)]"
+              className={`px-2.5 py-1 rounded-full text-[12px] font-medium apple-transition ${
+                expenseDelta === 450
+                  ? 'cta-primary'
+                  : 'bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] text-[var(--text-secondary)]'
+              }`}
             >
               +$450/mo Car Payment
             </button>
             <button
               type="button"
               onClick={() => setExpenseDelta(-200)}
-              className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] text-[var(--text-secondary)]"
+              className={`px-2.5 py-1 rounded-full text-[12px] font-medium apple-transition ${
+                expenseDelta === -200
+                  ? 'cta-primary'
+                  : 'bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] text-[var(--text-secondary)]'
+              }`}
             >
               Cut $200/mo Spend
             </button>
             <button
               type="button"
               onClick={() => setIncomeDelta(500)}
-              className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] text-[var(--text-secondary)]"
+              className={`px-2.5 py-1 rounded-full text-[12px] font-medium apple-transition ${
+                incomeDelta === 500
+                  ? 'cta-primary'
+                  : 'bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] text-[var(--text-secondary)]'
+              }`}
             >
               +$500/mo Income
             </button>

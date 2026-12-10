@@ -243,6 +243,29 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
     })
     .reduce((s, c) => s + Math.abs(c.activity), 0);
 
+  const envelopeLeftCents = Object.values(currentMonthData.categories)
+    .filter((c) => {
+      const cat = state.categories.find((x) => x.id === c.categoryId);
+      return cat && !cat.isCreditCardPayment && c.available > 0;
+    })
+    .reduce((s, c) => s + c.available, 0);
+
+  const rtaPositiveCents = Math.max(0, rta);
+  const allocationPool = totalSpentCents + envelopeLeftCents + rtaPositiveCents;
+  const spentRibbonPct = allocationPool > 0 ? Math.round((totalSpentCents / allocationPool) * 100) : 0;
+  const envRibbonPct = allocationPool > 0 ? Math.round((envelopeLeftCents / allocationPool) * 100) : 0;
+  const rtaRibbonPct = allocationPool > 0 ? Math.max(0, 100 - spentRibbonPct - envRibbonPct) : 0;
+
+  let heroGlowClass = 'hero-glow-neutral';
+  let heroDotClass = 'bg-[var(--text-tertiary)]';
+  if (rtaStatus === 'positive') {
+    heroGlowClass = 'hero-glow-positive';
+    heroDotClass = 'bg-[var(--positive)]';
+  } else if (rtaStatus === 'negative') {
+    heroGlowClass = 'hero-glow-negative';
+    heroDotClass = 'bg-[var(--danger)]';
+  }
+
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[var(--canvas)]">
       {/* Main Scrollable Two-Column Workspace */}
@@ -251,24 +274,28 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
           {/* Left Main Column: Unified Hero + Category Cards */}
           <div className="flex-1 w-full min-w-0 space-y-5">
             {/* Unified "Ready to Assign" Hero Card */}
-            <div className="relative rounded-[24px] apple-card overflow-hidden">
-              <div className="px-6 py-5 sm:py-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className={`relative rounded-[24px] apple-card overflow-hidden ${heroGlowClass}`}>
+              <div className="px-6 pt-5 pb-4 sm:pt-6 sm:pb-5 flex flex-col sm:flex-row items-center justify-between gap-4">
                 {(() => {
                   const formatted = formatCents(Math.abs(rta));
                   const [wholePart, centsPart = '00'] = formatted.replace(/^\$/, '').split('.');
                   return (
                     <div className="flex flex-col items-center sm:items-start text-center sm:text-left">
+                      <div className="inline-flex items-center gap-1.5 mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
+                        <span className={`w-1.5 h-1.5 rounded-full ${heroDotClass}`} />
+                        <span>Ready to Assign</span>
+                      </div>
                       <div className="flex items-baseline gap-3.5 flex-wrap justify-center sm:justify-start">
                         <span
                           className={`font-hero-num inline-flex items-baseline leading-none select-none ${rtaPresentation[rtaStatus].color}`}
                         >
-                          <span className="text-[22px] sm:text-[24px] font-medium opacity-60 self-start mt-1 mr-0.5">
+                          <span className="text-[22px] sm:text-[24px] font-medium opacity-55 self-start mt-1.5 mr-0.5">
                             {rtaStatus === 'negative' ? '−$' : '$'}
                           </span>
-                          <span className="text-[44px] sm:text-[50px] font-semibold tracking-[-0.04em]">
+                          <span className="text-[46px] sm:text-[54px] font-semibold tracking-[-0.04em]">
                             {wholePart}
                           </span>
-                          <span className="text-[23px] sm:text-[26px] font-medium opacity-50 tracking-[-0.02em]">
+                          <span className="text-[23px] sm:text-[27px] font-medium opacity-45 tracking-[-0.02em]">
                             .
                             {centsPart}
                           </span>
@@ -336,6 +363,66 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                   </div>
                 )}
               </div>
+
+              {/* Allocation Ribbon */}
+              {allocationPool > 0 && (
+                <div className="px-6 pb-4 space-y-2">
+                  <div className="h-[6px] w-full rounded-full bg-[var(--control-bg)] overflow-hidden flex gap-[2px]">
+                    {spentRibbonPct > 0 && (
+                      <div
+                        className="h-full rounded-full bg-[var(--text-primary)]/70 apple-transition"
+                        style={{ width: `${spentRibbonPct}%` }}
+                        title={`Spent: ${formatCents(totalSpentCents)}`}
+                      />
+                    )}
+                    {envRibbonPct > 0 && (
+                      <div
+                        className="h-full rounded-full bg-[var(--positive)] apple-transition"
+                        style={{ width: `${envRibbonPct}%` }}
+                        title={`Left in envelopes: ${formatCents(envelopeLeftCents)}`}
+                      />
+                    )}
+                    {rtaRibbonPct > 0 && (
+                      <div
+                        className="h-full rounded-full bg-[var(--positive)]/30 apple-transition"
+                        style={{ width: `${rtaRibbonPct}%` }}
+                        title={`Available to plan: ${formatCents(rtaPositiveCents)}`}
+                      />
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-medium text-[var(--text-tertiary)]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-[var(--text-primary)]/70" />
+                      <span>
+                        Spent
+                        {' '}
+                        {spentRibbonPct}
+                        %
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-[var(--positive)]" />
+                      <span>
+                        In envelopes
+                        {' '}
+                        {envRibbonPct}
+                        %
+                      </span>
+                    </span>
+                    {rtaPositiveCents > 0 && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-[var(--positive)]/35" />
+                        <span>
+                          Unassigned
+                          {' '}
+                          {rtaRibbonPct}
+                          %
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Integrated Stats + Cash Flow Footer */}
               <div className="px-6 py-3 border-t border-[var(--border-subtle)] bg-[var(--surface-nested)]/45 flex flex-wrap items-center justify-between gap-3 text-[12.5px]">
@@ -652,13 +739,13 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                           )}
                         </div>
 
-                        <div className="text-right text-[13px] font-medium text-[var(--text-tertiary)]">
+                        <div className="text-right text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
                           Planned
                         </div>
-                        <div className="hidden sm:block text-right text-[13px] font-medium text-[var(--text-tertiary)]">
+                        <div className="hidden sm:block text-right text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
                           {isPinnedIncome ? 'Received' : 'Spent'}
                         </div>
-                        <div className="text-right text-[13px] font-medium text-[var(--text-tertiary)]">
+                        <div className="text-right text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
                           Left
                         </div>
                       </div>
@@ -743,6 +830,22 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                             availPillClass = 'text-[var(--positive)] bg-[var(--positive-bg)]';
                           }
 
+                          const poolCents = Math.max(0, comp.carryover + comp.assigned);
+                          const spentOutCents = Math.max(0, -comp.activity);
+                          const showMicroBar = !cat.isCreditCardPayment && (poolCents > 0 || spentOutCents > 0);
+                          let barFillPct = 0;
+                          if (poolCents > 0) {
+                            barFillPct = Math.min(100, Math.round((spentOutCents / poolCents) * 100));
+                          } else if (spentOutCents > 0) {
+                            barFillPct = 100;
+                          }
+                          let barToneClass = 'bg-[var(--positive)]/75';
+                          if (comp.overspendingType === 'cash') {
+                            barToneClass = 'bg-[var(--danger)]';
+                          } else if (comp.overspendingType === 'credit' || barFillPct >= 88) {
+                            barToneClass = 'bg-[var(--warning)]';
+                          }
+
                           return (
                             <div
                               key={cat.id}
@@ -817,14 +920,26 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                                       getCategoryVisual(cat.name, group.name).icon
                                     )}
                                   </span>
-                                  <span className="text-[14px] font-medium text-[var(--text-primary)] truncate">
-                                    {cat.name}
-                                  </span>
-                                  {contextualCue && (
-                                    <span className={`hidden md:inline text-[11.5px] shrink-0 ${contextualCue.className}`}>
-                                      {contextualCue.text}
-                                    </span>
-                                  )}
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className="text-[14px] font-medium text-[var(--text-primary)] truncate">
+                                        {cat.name}
+                                      </span>
+                                      {contextualCue && (
+                                        <span className={`hidden md:inline text-[11.5px] shrink-0 ${contextualCue.className}`}>
+                                          {contextualCue.text}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {showMicroBar && (
+                                      <div className="mt-1.5 h-[2.5px] w-24 sm:w-28 rounded-full bg-[var(--control-bg)] overflow-hidden">
+                                        <div
+                                          className={`h-full rounded-full apple-transition ${barToneClass}`}
+                                          style={{ width: `${Math.max(spentOutCents > 0 ? 4 : 0, barFillPct)}%` }}
+                                        />
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
 

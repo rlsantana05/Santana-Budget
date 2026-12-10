@@ -45,13 +45,7 @@ export const MiniTrendCard: React.FC<MiniTrendCardViewProps> = ({
   points,
   onSelectMonth,
 }) => {
-  const hint = onSelectMonth ? 'Click bar to inspect' : null;
-  let rightLabel = subtitle ?? '';
-  if (subtitle && hint) {
-    rightLabel = `${subtitle} · ${hint}`;
-  } else if (!subtitle && hint) {
-    rightLabel = hint;
-  }
+  const subLabel = subtitle || (onSelectMonth ? 'Tap bar to inspect' : '');
 
   return (
     <motion.div
@@ -61,10 +55,10 @@ export const MiniTrendCard: React.FC<MiniTrendCardViewProps> = ({
       transition={{ duration: 0.24, ease: 'easeOut' }}
       className="rounded-[20px] apple-card p-5 space-y-2.5"
     >
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="space-y-0.5">
         <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">{title}</div>
-        {rightLabel && (
-          <div className="text-[11.5px] text-[var(--text-tertiary)] truncate">{rightLabel}</div>
+        {subLabel && (
+          <div className="text-[11.5px] text-[var(--text-tertiary)]">{subLabel}</div>
         )}
       </div>
 
@@ -76,6 +70,12 @@ export const MiniTrendCard: React.FC<MiniTrendCardViewProps> = ({
               top: 6, right: 4, left: 4, bottom: 0,
             }}
           >
+            <defs>
+              <linearGradient id="mini-trend-active" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.95" />
+                <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.58" />
+              </linearGradient>
+            </defs>
             <XAxis
               dataKey="label"
               axisLine={false}
@@ -104,7 +104,7 @@ export const MiniTrendCard: React.FC<MiniTrendCardViewProps> = ({
               {points.map((pt) => (
                 <Cell
                   key={pt.month}
-                  fill={pt.isCurrent ? 'var(--accent)' : 'var(--border-strong)'}
+                  fill={pt.isCurrent ? 'url(#mini-trend-active)' : 'var(--border-strong)'}
                 />
               ))}
             </Bar>

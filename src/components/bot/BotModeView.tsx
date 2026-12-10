@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRightLeft,
+  ArrowUpRight,
   BarChart2,
   LayoutGrid,
   Loader2,
@@ -482,6 +483,31 @@ export const BotModeView: React.FC = () => {
               );
             })}
 
+            {turns.length === 1 && !isSending && (
+              <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
+                <p className="font-editorial italic text-[18px] text-[var(--text-secondary)] px-0.5 leading-tight">
+                  Explore a question
+                </p>
+                <div className="space-y-1.5">
+                  {[
+                    'Can I afford a $400 extra expense?',
+                    'Where is my spending creeping up?',
+                    'Suggest a smart envelope rebalance',
+                  ].map((promptText) => (
+                    <button
+                      key={promptText}
+                      type="button"
+                      onClick={() => sendPrompt(promptText)}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[12px] text-left text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--surface-nested)]/65 hover:bg-[var(--surface-nested)] apple-transition"
+                    >
+                      <span className="truncate">{promptText}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-[var(--text-tertiary)] shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {isSending && (
               <div className="inline-flex items-center gap-2 text-[12px] text-[var(--text-tertiary)]">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--text-primary)]" />
@@ -568,15 +594,21 @@ export const BotModeView: React.FC = () => {
 
               {stageUiBlocks.length > 0 ? (
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-                  {stageUiBlocks.map((block) => {
+                  {stageUiBlocks.map((block, idx) => {
                     const blockKey = `${stageTurn?.id ?? 'stage'}_ui_${block.component}_${JSON.stringify(block.props)}`;
                     return (
-                      <div key={blockKey} className={getBlockSpanClass(block)}>
+                      <motion.div
+                        key={blockKey}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.24, delay: idx * 0.045, ease: 'easeOut' }}
+                        className={getBlockSpanClass(block)}
+                      >
                         <SduiBlockRenderer
                           block={block}
                           context={renderContext}
                         />
-                      </div>
+                      </motion.div>
                     );
                   })}
                 </div>

@@ -12,7 +12,6 @@ import {
   Settings,
   Sparkles,
   Sun,
-  Wallet,
   X,
 } from 'lucide-react';
 import { useBudget } from '../store/BudgetContext';
@@ -26,6 +25,14 @@ interface SidebarProps {
 }
 
 const THEME_CYCLE: ThemeMode[] = ['system', 'light', 'dark'];
+
+const SantanaMark: React.FC = () => (
+  <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4" aria-hidden="true">
+    <rect x="3.5" y="4.5" width="9" height="4.2" rx="2.1" fill="currentColor" />
+    <rect x="7.5" y="11.3" width="9" height="4.2" rx="2.1" fill="currentColor" opacity="0.68" />
+    <circle cx="15" cy="6.6" r="1.6" fill="currentColor" opacity="0.45" />
+  </svg>
+);
 
 export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) => {
   const {
@@ -73,12 +80,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
   }
 
   const sidebarContent = (
-    <aside className="flex flex-col h-full w-[252px] shrink-0 bg-[var(--sidebar)] border-r border-[var(--border-subtle)] select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <aside className="flex flex-col h-full w-[266px] shrink-0 bg-[var(--sidebar)] border-r border-[var(--border-subtle)] select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* App Identity */}
       <div className="h-[58px] px-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-[8px] bg-[var(--ink-cta)] text-[var(--ink-cta-text)] flex items-center justify-center shrink-0">
-            <Wallet className="w-3.5 h-3.5 stroke-[2]" />
+          <div
+            className="w-7 h-7 rounded-[8px] bg-[var(--ink-cta)] text-[var(--ink-cta-text)] flex items-center justify-center shrink-0"
+            style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.18), inset 0 0.5px 0 rgba(255,255,255,0.22)' }}
+          >
+            <SantanaMark />
           </div>
           <div className="font-display font-semibold text-[15px] leading-tight text-[var(--text-primary)] truncate">
             {state.budgetName}
@@ -238,13 +248,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                       <button
                         type="button"
                         onClick={() => handleNav(() => openAccountView(acc.id))}
-                        className={`flex-1 min-w-0 flex items-center justify-between gap-2 pl-3 pr-1.5 py-1.5 text-[12.5px] apple-transition ${
+                        className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 pl-2.5 pr-2 py-1.5 text-[12.5px] apple-transition ${
                           isSelected
                             ? 'text-[var(--text-primary)] font-semibold'
                             : 'text-[var(--text-primary)]/85'
                         }`}
                       >
-                        <span className="flex items-center gap-2 truncate">
+                        <span className="flex items-center gap-2 min-w-0 truncate">
                           {acc.type === 'credit' ? (
                             <CreditCard className="w-3.5 h-3.5 shrink-0 text-[var(--text-tertiary)]" />
                           ) : (
@@ -261,7 +271,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                         onClick={() => handleNav(() => setEditingAccountId(acc.id))}
                         aria-label={`Edit ${acc.name}`}
                         title={`Edit ${acc.name}`}
-                        className="opacity-70 lg:opacity-0 lg:group-hover/acc:opacity-100 focus:opacity-100 p-1.5 mr-1 rounded-[6px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
+                        className="inline-flex lg:hidden lg:group-hover/acc:inline-flex lg:group-focus-within/acc:inline-flex p-1.5 mr-1 rounded-[6px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
                       >
                         <Pencil className="w-3 h-3" />
                       </button>
@@ -295,13 +305,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                       <button
                         type="button"
                         onClick={() => handleNav(() => openAccountView(acc.id))}
-                        className={`flex-1 min-w-0 flex items-center justify-between gap-2 pl-3 pr-1.5 py-1.5 text-[12.5px] apple-transition ${
+                        className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 pl-2.5 pr-2 py-1.5 text-[12.5px] apple-transition ${
                           isSelected
                             ? 'text-[var(--text-primary)] font-semibold'
                             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <span className="flex items-center gap-2 truncate">
+                        <span className="flex items-center gap-2 min-w-0 truncate">
                           {acc.type === 'credit' ? (
                             <CreditCard className="w-3.5 h-3.5 shrink-0 text-[var(--text-tertiary)]" />
                           ) : (
@@ -318,7 +328,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
                         onClick={() => handleNav(() => setEditingAccountId(acc.id))}
                         aria-label={`Edit ${acc.name}`}
                         title={`Edit ${acc.name}`}
-                        className="opacity-70 lg:opacity-0 lg:group-hover/acc:opacity-100 focus:opacity-100 p-1.5 mr-1 rounded-[6px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
+                        className="inline-flex lg:hidden lg:group-hover/acc:inline-flex lg:group-focus-within/acc:inline-flex p-1.5 mr-1 rounded-[6px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--control-bg)] apple-transition shrink-0"
                       >
                         <Pencil className="w-3 h-3" />
                       </button>

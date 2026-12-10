@@ -354,15 +354,10 @@ export const ReportsView: React.FC = () => {
             })()}
 
             <div className="rounded-[22px] apple-card p-6">
-              <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
-                <div>
-                  <h3 className="font-display font-semibold text-[15.5px] text-[var(--text-primary)]">
-                    Assets, Debts & Net Worth
-                  </h3>
-                  <p className="text-[12px] text-[var(--text-tertiary)] mt-0.5">
-                    Hover any month to inspect exact balances
-                  </p>
-                </div>
+              <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+                <h3 className="font-display font-semibold text-[15.5px] text-[var(--text-primary)]">
+                  Assets, Debts & Net Worth
+                </h3>
                 <div className="flex items-center gap-4 text-[12px] text-[var(--text-secondary)]">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-[var(--positive)]/80" />

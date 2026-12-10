@@ -101,14 +101,26 @@ const IncomeRow: React.FC<IncomeRowProps> = ({
         isSelected ? 'bg-[var(--row-selected)]' : 'hover:bg-[var(--row-hover)]'
       }`}
     >
-      {/* 1. Income Name */}
+      {/* 1. Income Name + Received Micro-Progress */}
       <div className="flex items-center gap-2.5 min-w-0 pr-2 sm:pr-3">
         <span className="w-7 h-7 rounded-[8px] bg-[var(--surface-nested)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
           {visual.icon}
         </span>
-        <span className="text-[14px] font-medium text-[var(--text-primary)] truncate">
-          {item.name}
-        </span>
+        <div className="min-w-0">
+          <span className="block text-[14px] font-medium text-[var(--text-primary)] truncate">
+            {item.name}
+          </span>
+          {livePlanned > 0 && (
+            <div className="mt-1.5 h-[2.5px] w-24 sm:w-28 rounded-full bg-[var(--control-bg)] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[var(--positive)]/75 apple-transition"
+                style={{
+                  width: `${Math.min(100, Math.round((liveReceived / livePlanned) * 100))}%`,
+                }}
+              />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 2. Planned */}
@@ -263,13 +275,13 @@ export const IncomeCard: React.FC<IncomeCardProps> = ({ group, categories, isHig
           </button>
         </div>
 
-        <div className="text-right text-[13px] font-medium text-[var(--text-tertiary)]">
+        <div className="text-right text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
           Planned
         </div>
-        <div className="hidden sm:block text-right text-[13px] font-medium text-[var(--text-tertiary)]">
+        <div className="hidden sm:block text-right text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
           Received
         </div>
-        <div className="text-right text-[13px] font-medium text-[var(--text-tertiary)]">
+        <div className="text-right text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-tertiary)]">
           Left
         </div>
       </div>
