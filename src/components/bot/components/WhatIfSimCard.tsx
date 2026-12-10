@@ -26,7 +26,7 @@ export const WhatIfSimCard: React.FC<WhatIfSimProps> = ({
 
   return (
     <WhatIfSimulatorCard
-      {...simProps}
+      data={simProps}
       onEnterBalance={() => setIsQuickSwapOpen(true)}
     />
   );

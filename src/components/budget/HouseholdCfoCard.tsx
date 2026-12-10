@@ -150,7 +150,7 @@ export const HouseholdCfoCard: React.FC = () => {
   }, [state.categories, state.categoryGroups]);
 
   return (
-    <div className="rounded-[22px] apple-card p-5 space-y-4">
+    <div className="rounded-[6px] surface-card p-5 space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">

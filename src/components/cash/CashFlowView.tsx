@@ -297,7 +297,7 @@ export const CashFlowView: React.FC = () => {
 
         {/* Overdraft Radar Hero Card */}
         {projection && (
-          <section className="rounded-[22px] apple-card p-5 sm:p-7 space-y-5">
+          <section className="rounded-[6px] surface-card p-5 sm:p-7 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-5">
               <div>
                 <div className="text-[12.5px] font-medium text-[var(--text-secondary)] tabular-nums">
@@ -445,8 +445,7 @@ export const CashFlowView: React.FC = () => {
         {/* Waiting for Confirmation Queue */}
         {pendingDue.length > 0 && (
           <section
-            className="rounded-[20px] bg-[var(--surface)] border border-[var(--border-subtle)] overflow-hidden"
-            style={{ boxShadow: 'var(--shadow-card)' }}
+            className="rounded-[6px] surface-card overflow-hidden"
           >
             <div className="px-4 sm:px-6 py-4 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -547,8 +546,7 @@ export const CashFlowView: React.FC = () => {
         {/* Day-by-Day Cash Flow Timeline */}
         {projection && (
           <section
-            className="rounded-[20px] bg-[var(--surface)] border border-[var(--border-subtle)] overflow-hidden"
-            style={{ boxShadow: 'var(--shadow-card)' }}
+            className="rounded-[6px] surface-card overflow-hidden"
           >
             <div className="px-4 sm:px-6 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <h2 className="font-display font-semibold text-[15px] text-[var(--text-primary)]">
@@ -670,8 +668,7 @@ export const CashFlowView: React.FC = () => {
 
         {/* Recurring Bills & Paydays Manager */}
         <section
-          className="rounded-[20px] bg-[var(--surface)] border border-[var(--border-subtle)] overflow-hidden"
-          style={{ boxShadow: 'var(--shadow-card)' }}
+          className="rounded-[6px] surface-card overflow-hidden"
         >
           <div className="px-4 sm:px-6 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
             <h2 className="font-display font-semibold text-[15px] text-[var(--text-primary)] tabular-nums">

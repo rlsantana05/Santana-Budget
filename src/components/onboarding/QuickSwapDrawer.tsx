@@ -49,11 +49,21 @@ interface BillRowDraft {
 }
 
 const DEFAULT_BILLS: BillRowDraft[] = [
-  { id: 'qb_rent', enabled: true, name: 'Rent / Mortgage', amountStr: '1850', dueDay: 1 },
-  { id: 'qb_electric', enabled: true, name: 'Electric & Gas', amountStr: '135', dueDay: 15 },
-  { id: 'qb_internet', enabled: true, name: 'Internet & Phone', amountStr: '110', dueDay: 18 },
-  { id: 'qb_insurance', enabled: true, name: 'Insurance', amountStr: '165', dueDay: 22 },
-  { id: 'qb_subs', enabled: true, name: 'Subscriptions', amountStr: '45', dueDay: 28 },
+  {
+    id: 'qb_rent', enabled: true, name: 'Rent / Mortgage', amountStr: '1850', dueDay: 1,
+  },
+  {
+    id: 'qb_electric', enabled: true, name: 'Electric & Gas', amountStr: '135', dueDay: 15,
+  },
+  {
+    id: 'qb_internet', enabled: true, name: 'Internet & Phone', amountStr: '110', dueDay: 18,
+  },
+  {
+    id: 'qb_insurance', enabled: true, name: 'Insurance', amountStr: '165', dueDay: 22,
+  },
+  {
+    id: 'qb_subs', enabled: true, name: 'Subscriptions', amountStr: '45', dueDay: 28,
+  },
 ];
 
 const FREQUENCY_OPTIONS: Array<{ value: ScheduleFrequency; label: string }> = [

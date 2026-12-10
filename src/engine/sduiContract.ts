@@ -108,7 +108,8 @@ export const EnvelopeBarPropsSchema = z.object({
   limitCents: z.number().int().nonnegative(),
   availableCents: z.number().int(),
   pacePct: z.number().min(0).max(100),
-  fillPctBps: z.number().int().min(0).max(10000).optional(),
+  fillPctBps: z.number().int().min(0).max(10000)
+    .optional(),
   status: z.enum(['on_pace', 'tight', 'overspent']),
 });
 
@@ -371,7 +372,8 @@ export const DrillDownLineItemSchema = z.object({
   categoryName: z.string().min(1).optional(),
   transactionId: z.string().min(1).optional(),
   amountCents: z.number().int(),
-  shareBps: z.number().int().min(0).max(10000).optional(),
+  shareBps: z.number().int().min(0).max(10000)
+    .optional(),
   isOverflow: z.boolean().optional(),
 });
 export type DrillDownLineItem = z.infer<typeof DrillDownLineItemSchema>;
@@ -431,7 +433,8 @@ export const WhatIfSimulatorInputSchema = z.object({
   selectedMonth: IsoMonthSchema,
   asOfDate: IsoDateSchema,
   categoryId: z.string().min(1).optional(),
-  cutBps: z.number().int().min(0).max(10000).optional(),
+  cutBps: z.number().int().min(0).max(10000)
+    .optional(),
   monthlyIncomeDeltaCents: z.number().int().optional(),
   oneTimeSpendCents: z.number().int().nonnegative().optional(),
   scenarioLabel: z.string().min(1).optional(),

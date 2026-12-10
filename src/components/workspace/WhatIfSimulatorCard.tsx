@@ -29,7 +29,8 @@ import { simulateWhatIfScenario } from '../../engine/sduiTools';
 import { useBudget } from '../../store/BudgetContext';
 import { bpsToCssPercent, formatBps, formatCents } from '../../utils/format';
 
-export interface WhatIfSimulatorCardProps extends WhatIfSimulatorProps {
+export interface WhatIfSimulatorCardProps {
+  data: WhatIfSimulatorProps;
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
@@ -41,11 +42,11 @@ const INCOME_PRESETS_CENTS = [25000, 50000, 100000, -25000] as const;
 const SPEND_PRESETS_CENTS = [5000, 15000, 50000] as const;
 
 export const WhatIfSimulatorCard: React.FC<WhatIfSimulatorCardProps> = ({
+  data: initialProps,
   loading = false,
   error,
   onRetry,
   onEnterBalance,
-  ...initialProps
 }) => {
   const { state } = useBudget();
 

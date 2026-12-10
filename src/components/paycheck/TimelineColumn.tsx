@@ -39,7 +39,7 @@ export const TimelineColumn: React.FC<TimelineColumnProps> = ({
   return (
     <div className="space-y-4">
       {/* Pinned Starting Checking Buffer Card */}
-      <div className="rounded-[18px] apple-card p-4 sm:p-5">
+      <div className="rounded-[6px] surface-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <label
@@ -79,8 +79,8 @@ export const TimelineColumn: React.FC<TimelineColumnProps> = ({
 
       {/* Grouped Paycheck / Week Cycle Cards */}
       {rows.length === 0 ? (
-        <div className="rounded-[20px] apple-card px-6 py-12 text-center space-y-3">
-          <div className="w-10 h-10 rounded-[12px] bg-[var(--surface-nested)] mx-auto flex items-center justify-center text-[var(--text-secondary)]">
+        <div className="rounded-[6px] surface-card px-6 py-12 text-center space-y-3">
+          <div className="w-10 h-10 rounded-[6px] bg-[var(--surface-nested)] mx-auto flex items-center justify-center text-[var(--text-secondary)]">
             <CalendarDays className="w-5 h-5" />
           </div>
           <div className="font-display text-[15px] font-semibold text-[var(--text-primary)]">
@@ -103,7 +103,7 @@ export const TimelineColumn: React.FC<TimelineColumnProps> = ({
             <section
               key={group.id}
               data-testid={`timeline-group-${group.id}`}
-              className="rounded-[20px] apple-card overflow-hidden"
+              className="rounded-[6px] surface-card overflow-hidden"
             >
               {/* Cycle Header Bar */}
               <header className="px-4 sm:px-5 py-3 bg-[var(--surface-nested)]/75 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">

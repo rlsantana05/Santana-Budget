@@ -345,18 +345,19 @@ const CsvImportInner: React.FC<{ defaultAccountId: string | null; onClose: () =>
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex items-end pb-1">
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <Checkbox
-                  checked={mapping.invertSign}
-                  onCheckedChange={(checked) => setMapping((m) => (m ? { ...m, invertSign: Boolean(checked) } : m))}
-                  className="w-4 h-4 rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface)] flex items-center justify-center data-checked:bg-[var(--accent)] data-checked:border-[var(--accent)]"
-                >
-                  <CheckboxIndicator className="text-white">
-                    <Check className="w-3 h-3" aria-hidden="true" />
-                  </CheckboxIndicator>
-                </Checkbox>
-                <span>Flip +/−</span>
+            <div className="flex items-end pb-1 gap-1.5">
+              <Checkbox
+                id="csv-invert-sign"
+                checked={mapping.invertSign}
+                onCheckedChange={(checked) => setMapping((m) => (m ? { ...m, invertSign: Boolean(checked) } : m))}
+                className="w-4 h-4 rounded-[4px] border border-[var(--border-strong)] bg-[var(--surface)] flex items-center justify-center data-checked:bg-[var(--accent)] data-checked:border-[var(--accent)]"
+              >
+                <CheckboxIndicator className="text-white">
+                  <Check className="w-3 h-3" aria-hidden="true" />
+                </CheckboxIndicator>
+              </Checkbox>
+              <label htmlFor="csv-invert-sign" className="cursor-pointer">
+                Flip +/−
               </label>
             </div>
           </div>

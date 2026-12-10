@@ -14,7 +14,8 @@ import type {
 } from '../../engine/sduiContract';
 import { formatBps, formatCents } from '../../utils/format';
 
-export interface ActionCardViewProps extends ActionCardProps {
+export interface ActionCardViewProps {
+  data: ActionCardProps;
   applied?: boolean;
   onExecute?: (action: UnifiedProposalAction, signature: string) => void;
   onDrillDown?: (ref: DrillDownRef) => void;
@@ -31,27 +32,30 @@ const KIND_LABELS: Record<ActionCardKind, string> = {
 };
 
 export const ActionCard: React.FC<ActionCardViewProps> = ({
-  id,
-  signature,
-  kind,
-  severity,
-  title,
-  rationale,
-  impactSummary,
-  headlineMetricCents,
-  headlineMetricLabel,
-  deltaCents,
-  deltaBps,
-  ctaLabel,
-  secondaryCtaLabel = 'Inspect',
-  action,
-  drillDownRef,
-  rebalancePreview,
+  data,
   applied = false,
   onExecute,
   onDrillDown,
   onDismiss,
 }) => {
+  const {
+    id,
+    signature,
+    kind,
+    severity,
+    title,
+    rationale,
+    impactSummary,
+    headlineMetricCents,
+    headlineMetricLabel,
+    deltaCents,
+    deltaBps,
+    ctaLabel,
+    secondaryCtaLabel = 'Inspect',
+    action,
+    drillDownRef,
+    rebalancePreview,
+  } = data;
   const titleId = `action-card-title-${id}`;
 
   let badgeClass = 'bg-[var(--accent-soft)] text-[var(--accent)]';

@@ -6,6 +6,8 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { MobileTabBar } from './components/MobileTabBar';
 import { BudgetView } from './components/budget/BudgetView';
+import { DrillDownDrawer, SampleModeBar, WorkspaceView } from './components/workspace';
+import { QuickSwapDrawer } from './components/onboarding/QuickSwapDrawer';
 import { TransactionModal } from './components/accounts/TransactionModal';
 import { ReconcileModal } from './components/accounts/ReconcileModal';
 import { AddAccountModal } from './components/accounts/AddAccountModal';
@@ -14,7 +16,6 @@ import { CsvImportDialog } from './components/accounts/CsvImportDialog';
 import { SettingsModal } from './components/SettingsModal';
 import { ToastContainer } from './components/ToastContainer';
 import { ConfirmDialogHost } from './components/ConfirmDialog';
-import { GuidedSetupDialog } from './components/onboarding/GuidedSetupDialog';
 import { QuickAddDialog } from './components/QuickAddDialog';
 
 const AccountRegisterView = lazy(() => import('./components/accounts/AccountRegisterView').then((m) => ({
@@ -103,7 +104,9 @@ const AppShell: React.FC = () => {
           inspectorOpen={inspectorOpen}
           onToggleInspector={() => setInspectorOpen((prev) => !prev)}
         />
+        <SampleModeBar />
 
+        {activeView === 'workspace' && <WorkspaceView />}
         {activeView === 'budget' && (
           <BudgetView
             inspectorOpen={inspectorOpen}
@@ -124,12 +127,13 @@ const AppShell: React.FC = () => {
       <MobileTabBar />
 
       {/* Global Interactive Sheets & Modals */}
+      <DrillDownDrawer />
+      <QuickSwapDrawer />
       <TransactionModal />
       <ReconcileModal />
       <AddAccountModal />
       <EditAccountModal />
       <SettingsModal />
-      <GuidedSetupDialog />
       <QuickAddDialog />
       <CsvImportDialog />
       <ConfirmDialogHost />

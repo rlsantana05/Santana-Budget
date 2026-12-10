@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatCents, formatMonthLabel } from '../../utils/format';
+import { formatBps, formatCents, formatMonthLabel } from '../../utils/format';
 
 function computeNiceMaxCents(rawMaxCents: number): number {
   const safeRaw = Math.max(10000, rawMaxCents);
@@ -44,8 +44,8 @@ export const MetricCard: React.FC<{
     neutral: 'text-[var(--text-primary)]',
   };
   return (
-    <div className="p-5 rounded-[20px] apple-card">
-      <div className="text-[13px] font-medium text-[var(--text-secondary)]">
+    <div className="p-4 sm:p-5 rounded-[6px] surface-card">
+      <div className="text-[12.5px] font-medium text-[var(--text-secondary)]">
         {label}
       </div>
       <div className={`font-hero-num text-[24px] font-semibold mt-1.5 tracking-[-0.03em] ${accentColorMap[accent]}`}>
@@ -55,22 +55,29 @@ export const MetricCard: React.FC<{
   );
 };
 
+export interface RingChartItem {
+  categoryId: string;
+  categoryName: string;
+  amountCents: number;
+  shareBps: number;
+  color: string;
+}
+
 export const SpendingRingChart: React.FC<{
-  items: { categoryId: string; categoryName: string; amount: number; percentage: number; color: string }[];
-  total: number;
+  items: RingChartItem[];
+  totalCents: number;
   hoveredId: string | null;
   onHover: (id: string | null) => void;
 }> = ({
-  items, total, hoveredId, onHover,
+  items, totalCents, hoveredId, onHover,
 }) => {
   const size = 240;
   const strokeWidth = 24;
   const radius = (size - strokeWidth - 10) / 2;
-  const circumference = 2 * Math.PI * radius;
 
   const hoveredItem = hoveredId ? items.find((i) => i.categoryId === hoveredId) : null;
 
-  let cumulativePercent = 0;
+  let cumulativeBps = 0;
 
   return (
     <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
@@ -84,10 +91,9 @@ export const SpendingRingChart: React.FC<{
           strokeWidth={strokeWidth}
         />
         {items.map((item) => {
-          const fraction = item.percentage / 100;
-          const dash = Math.max(0, fraction * circumference - 3);
-          const offset = -cumulativePercent * circumference;
-          cumulativePercent += fraction;
+          const dash = Math.max(0, item.shareBps - 60);
+          const offset = -cumulativeBps;
+          cumulativeBps += item.shareBps;
           const isHovered = hoveredId === item.categoryId;
           return (
             <circle
@@ -95,14 +101,14 @@ export const SpendingRingChart: React.FC<{
               cx={size / 2}
               cy={size / 2}
               r={radius}
+              pathLength={10000}
               fill="none"
               stroke={item.color}
               strokeWidth={isHovered ? strokeWidth + 6 : strokeWidth}
-              strokeDasharray={`${dash} ${circumference}`}
+              strokeDasharray={`${dash} 10000`}
               strokeDashoffset={offset}
               strokeLinecap="butt"
-              className="cursor-pointer transition-[stroke-width,opacity,filter] duration-200"
-              style={isHovered ? { filter: `drop-shadow(0 0 8px ${item.color}66)` } : undefined}
+              className="cursor-pointer transition-[stroke-width,opacity] duration-150"
               opacity={hoveredId && !isHovered ? 0.3 : 1}
               onMouseEnter={() => onHover(item.categoryId)}
               onMouseLeave={() => onHover(null)}
@@ -116,12 +122,11 @@ export const SpendingRingChart: React.FC<{
           {hoveredItem ? hoveredItem.categoryName : 'Total spent'}
         </span>
         <span className="font-hero-num text-[24px] font-semibold tracking-[-0.03em] text-[var(--text-primary)] mt-0.5">
-          {formatCents(hoveredItem ? hoveredItem.amount : total)}
+          {formatCents(hoveredItem ? hoveredItem.amountCents : totalCents)}
         </span>
         {hoveredItem && (
           <span className="text-[12px] font-mono-num font-medium text-[var(--text-secondary)] mt-0.5">
-            {hoveredItem.percentage.toFixed(1)}
-            %
+            {formatBps(hoveredItem.shareBps)}
           </span>
         )}
       </div>
@@ -271,14 +276,14 @@ export const NetWorthChart: React.FC<{
                 width={stepX}
                 height={innerH}
                 fill={isHov ? 'var(--row-hover)' : 'transparent'}
-                rx={10}
+                rx={4}
               />
               <rect
                 x={hasDebts ? cx - barW - 2 : cx - barW / 2}
                 y={assetsY}
                 width={barW}
                 height={Math.max(0, base - assetsY)}
-                rx={6}
+                rx={4}
                 fill="url(#nw-asset-grad)"
                 opacity={isHov ? 1 : 0.85}
               />
@@ -288,7 +293,7 @@ export const NetWorthChart: React.FC<{
                   y={debtsY}
                   width={barW}
                   height={Math.max(0, base - debtsY)}
-                  rx={6}
+                  rx={4}
                   fill="url(#nw-debt-grad)"
                   opacity={isHov ? 1 : 0.85}
                 />
@@ -466,14 +471,14 @@ export const IncomeExpenseChart: React.FC<{
                 width={stepX}
                 height={innerH}
                 fill={isHov ? 'var(--row-hover)' : 'transparent'}
-                rx={10}
+                rx={4}
               />
               <rect
                 x={cx - barW - 3}
                 y={incY}
                 width={barW}
                 height={Math.max(0, base - incY)}
-                rx={7}
+                rx={4}
                 fill="url(#ie-inc-grad)"
                 opacity={isHov ? 1 : 0.88}
               />
@@ -482,7 +487,7 @@ export const IncomeExpenseChart: React.FC<{
                 y={expY}
                 width={barW}
                 height={Math.max(0, base - expY)}
-                rx={7}
+                rx={4}
                 fill="url(#ie-exp-grad)"
                 opacity={isHov ? 1 : 0.84}
               />

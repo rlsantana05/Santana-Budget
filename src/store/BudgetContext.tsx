@@ -17,12 +17,42 @@ import type {
   ThemeMode,
   ToastItem,
   Transaction,
+  TransactionSplit,
 } from '../types/budget';
-import { computeAccountBalances, computeAllMonths } from '../engine/budgetEngine';
+import {
+  computeAccountBalances,
+  computeAllMonths,
+  computeWorkspaceAccountSummary,
+  type WorkspaceAccountSummary,
+} from '../engine/budgetEngine';
 import { advanceScheduleDate } from '../engine/cashFlowEngine';
 import { seedPaycheckPlanMonth } from '../engine/paycheckPlanEngine';
 import { resolveHouseholdMemory, type HouseholdProposal } from '../engine/insightsEngine';
-import { applySaveTransaction, type SaveTransactionInput } from '../engine/transactionMutations';
+import {
+  buildCsvLiveBudgetState,
+  buildQuickStartBudgetState,
+  type QuickStartInput,
+} from '../engine/onboardingEngine';
+import {
+  DrillDownRefSchema,
+  type DrillDownDrawerProps,
+  type DrillDownRef,
+  type TransactionTriageTableProps,
+  type UnifiedProposalAction,
+} from '../engine/sduiContract';
+import {
+  buildDrillDownDrawerPayload,
+  buildTransactionTriageTable,
+  computeWorkspaceSnapshot,
+  type WorkspaceSnapshot,
+} from '../engine/sduiTools';
+import {
+  applyQuickRecategorizeTransactions,
+  applySaveTransaction,
+  applySaveTransactionSplits,
+  applySetTransactionsReviewed,
+  type SaveTransactionInput,
+} from '../engine/transactionMutations';
 import { createBlankBudgetState, createSeedBudgetState, CURRENT_SCHEMA_VERSION } from '../data/seedData';
 import {
   addMonths, formatCents, generateId, getCurrentMonthKey, getTodayISO,
@@ -30,6 +60,7 @@ import {
 
 const STORAGE_KEY = 'santana_budget_state_v1';
 const THEME_STORAGE_KEY = 'santana_budget_theme_v1';
+const SAMPLE_BAR_DISMISSED_KEY = 'santana_sample_bar_dismissed';
 
 export type { SaveTransactionInput };
 
@@ -40,6 +71,7 @@ function buildTransactionsFromSchedule(
   accounts: Account[],
   date: string,
   amount: number,
+  reviewed = false,
 ): Transaction[] {
   const id = generateId('tx');
   if (sched.transferAccountId && sched.transferAccountId !== sched.accountId) {
@@ -56,6 +88,7 @@ function buildTransactionsFromSchedule(
         memo: sched.memo,
         amount,
         cleared: 'cleared',
+        reviewed,
         transferAccountId: sched.transferAccountId,
         transferTransactionId: pairId,
       },
@@ -68,6 +101,7 @@ function buildTransactionsFromSchedule(
         memo: sched.memo,
         amount: -amount,
         cleared: 'cleared',
+        reviewed,
         transferAccountId: sched.accountId,
         transferTransactionId: id,
       },
@@ -83,6 +117,7 @@ function buildTransactionsFromSchedule(
       memo: sched.memo,
       amount,
       cleared: 'cleared',
+      reviewed,
     },
   ];
 }
@@ -217,6 +252,28 @@ interface BudgetContextValue {
   dismissProposal: (signature: string, detail?: string) => void;
   resetDismissedProposals: () => void;
   approveProposal: (proposal: HouseholdProposal) => void;
+  // Unified Workspace Selectors & Drill-Down State
+  workspaceSnapshot: WorkspaceSnapshot;
+  accountSummary: WorkspaceAccountSummary;
+  triageTable: TransactionTriageTableProps;
+  activeDrillDownRef: DrillDownRef | null;
+  activeDrillDownPayload: DrillDownDrawerProps | null;
+  openDrillDown: (ref: DrillDownRef) => void;
+  closeDrillDown: () => void;
+  isSampleMode: boolean;
+  isSampleBarDismissed: boolean;
+  dismissSampleBanner: () => void;
+  restoreSampleBanner: () => void;
+  isQuickSwapOpen: boolean;
+  setIsQuickSwapOpen: (open: boolean) => void;
+  // Triage & Unified Mutations
+  setTransactionsReviewed: (txIds: string[], reviewed: boolean) => void;
+  quickRecategorizeTransactions: (txIds: string[], categoryId: string | null) => void;
+  saveTransactionSplits: (txId: string, splits: TransactionSplit[]) => void;
+  executeUnifiedAction: (action: UnifiedProposalAction, signature?: string) => void;
+  applyQuickSwap: (input: QuickStartInput) => void;
+  exitSampleMode: () => void;
+  addCategoryPaydownAssignment: (month: string, categoryId: string, monthlyCents: number) => void;
   // Toasts
   toasts: ToastItem[];
   dismissToast: (id: string) => void;
@@ -249,13 +306,24 @@ function loadInitialTheme(): ThemeMode {
   return 'dark';
 }
 
+function loadInitialSampleBarDismissed(): boolean {
+  try {
+    return localStorage.getItem(SAMPLE_BAR_DISMISSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<BudgetState>(loadInitialState);
-  const [activeView, setActiveView] = useState<ActiveView>('budget');
+  const [activeView, setActiveView] = useState<ActiveView>('workspace');
   const [activeAccountId, setActiveAccountId] = useState<string>('all');
   const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthKey);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [budgetFilter, setBudgetFilter] = useState<BudgetFilter>('all');
+  const [activeDrillDownRef, setActiveDrillDownRef] = useState<DrillDownRef | null>(null);
+  const [isSampleBarDismissed, setIsSampleBarDismissed] = useState<boolean>(loadInitialSampleBarDismissed);
+  const [isQuickSwapOpen, setIsQuickSwapOpen] = useState<boolean>(false);
 
   const [theme, setThemeState] = useState<ThemeMode>(loadInitialTheme);
   const [systemDark, setSystemDark] = useState<boolean>(() => (typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)').matches : false));
@@ -311,16 +379,20 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
         if (cancelled) return;
         if (!payload.empty && payload.state && Array.isArray(payload.state.accounts)) {
+          const hydratedState: BudgetState = {
+            ...payload.state,
+            isSampleData: Boolean(payload.state.isSampleData),
+          };
           lastSyncedUpdatedAtRef.current = payload.updatedAt ?? null;
           skipNextSaveRef.current = true;
-          setState(payload.state);
+          setState(hydratedState);
           try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(payload.state));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(hydratedState));
           } catch {
             // ignore
           }
-        } else {
-          // Database is empty: seed Supabase with current initial state
+        } else if (!state.isSampleData && state.accounts.length > 0) {
+          // Database is empty and local state is a real household: seed Supabase
           const seedRes = await fetch('/api/budget', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -392,10 +464,10 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         'Updated real cash balances',
       );
     }
-    if (state.accounts.length === 0) {
-      setIsGuidedSetupOpen(true);
+    if (state.accounts.length === 0 && !state.isSampleData) {
+      setIsQuickSwapOpen(true);
     }
-  }, [dbHydrated, state.scheduledTransactions, state.accounts.length, pushToast]);
+  }, [dbHydrated, state.scheduledTransactions, state.accounts.length, state.isSampleData, pushToast]);
 
   useEffect(() => {
     try {
@@ -409,6 +481,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       skipNextSaveRef.current = false;
       return undefined;
     }
+    if (state.isSampleData) return undefined;
 
     const timer = setTimeout(async () => {
       try {
@@ -510,6 +583,57 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   ), [allMonths, selectedMonth]);
 
   const accountBalances = useMemo(() => computeAccountBalances(state), [state]);
+  const asOfDate = getTodayISO();
+
+  const workspaceSnapshot = useMemo(
+    () => computeWorkspaceSnapshot(state, selectedMonth, asOfDate),
+    [state, selectedMonth, asOfDate],
+  );
+  const accountSummary = useMemo(
+    () => computeWorkspaceAccountSummary(state, accountBalances),
+    [state, accountBalances],
+  );
+  const triageTable = useMemo(
+    () => buildTransactionTriageTable(state, { status: 'all', sortField: 'date', sortDirection: 'desc' }),
+    [state],
+  );
+  const activeDrillDownPayload = useMemo(
+    () => (activeDrillDownRef
+      ? buildDrillDownDrawerPayload(state, activeDrillDownRef, { asOfDate })
+      : null),
+    [state, activeDrillDownRef, asOfDate],
+  );
+
+  const isSampleMode = Boolean(state.isSampleData);
+
+  const openDrillDown = useCallback((ref: DrillDownRef) => {
+    const parsed = DrillDownRefSchema.safeParse(ref);
+    if (parsed.success) {
+      setActiveDrillDownRef(parsed.data);
+    }
+  }, []);
+
+  const closeDrillDown = useCallback(() => {
+    setActiveDrillDownRef(null);
+  }, []);
+
+  const dismissSampleBanner = useCallback(() => {
+    setIsSampleBarDismissed(true);
+    try {
+      localStorage.setItem(SAMPLE_BAR_DISMISSED_KEY, 'true');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const restoreSampleBanner = useCallback(() => {
+    setIsSampleBarDismissed(false);
+    try {
+      localStorage.removeItem(SAMPLE_BAR_DISMISSED_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const openAccountView = useCallback((accountId: string) => {
     setActiveAccountId(accountId);
@@ -633,6 +757,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           memo: 'Updated from Income card',
           amount: neededDelta,
           cleared: 'cleared',
+          reviewed: true,
         };
 
         return {
@@ -1395,24 +1520,46 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const importTransactionsBatch = useCallback(
     (txs: Omit<Transaction, 'id'>[]) => {
       if (txs.length === 0) return;
-      const snapshot = state.transactions;
+      const snapshotState = state;
       const stamped: Transaction[] = txs.map((tx) => ({
         ...tx,
         id: generateId('tx'),
+        reviewed: tx.reviewed ?? false,
       }));
+      if (state.isSampleData) {
+        const cleanLive = buildCsvLiveBudgetState(
+          stamped.map(({ id: _id, ...rest }) => rest),
+          getTodayISO(),
+          state.budgetName === 'Santana Household' ? 'My Household Budget' : state.budgetName,
+        );
+        setState(cleanLive);
+        setSelectedMonth(getCurrentMonthKey());
+        setSelectedCategoryId(null);
+        setActiveView('workspace');
+        pushToast(
+          `Imported ${cleanLive.transactions.length} ${cleanLive.transactions.length === 1 ? 'transaction' : 'transactions'}`,
+          'Switched from sample data to your live CSV account',
+          () => {
+            setState(snapshotState);
+          },
+        );
+        return;
+      }
+
       setState((prev) => ({
         ...prev,
+        isSampleData: false,
         transactions: [...stamped, ...prev.transactions],
       }));
       pushToast(
         `Imported ${stamped.length} ${stamped.length === 1 ? 'transaction' : 'transactions'}`,
         'Added from CSV statement',
         () => {
-          setState((prev) => ({ ...prev, transactions: snapshot }));
+          setState(snapshotState);
         },
       );
     },
-    [state.transactions, pushToast],
+    [state, pushToast],
   );
 
   const deleteTransaction = useCallback(
@@ -1456,7 +1603,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       setState((prev) => {
         const nextTxs = prev.transactions.map((t) => (t.accountId === accountId && t.cleared === 'cleared'
-          ? { ...t, cleared: 'reconciled' as const }
+          ? { ...t, cleared: 'reconciled' as const, reviewed: true }
           : t));
 
         if (createAdjustment && diff !== 0) {
@@ -1469,6 +1616,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             memo: 'Auto-generated during account reconciliation',
             amount: diff,
             cleared: 'reconciled',
+            reviewed: true,
           });
         }
 
@@ -1571,7 +1719,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setState((prev) => {
         const sc = (prev.scheduledTransactions ?? []).find((s) => s.id === scheduleId);
         if (!sc) return prev;
-        const created = buildTransactionsFromSchedule(sc, prev.accounts, postDate, postAmount);
+        const created = buildTransactionsFromSchedule(sc, prev.accounts, postDate, postAmount, true);
         const remainingSchedules = (prev.scheduledTransactions ?? [])
           .map((item) => {
             if (item.id !== scheduleId) return item;
@@ -1668,11 +1816,11 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Data Controls
   const applyGuidedSetup = useCallback(
     (nextState: BudgetState) => {
-      setState(nextState);
+      setState({ ...nextState, isSampleData: false });
       setSelectedMonth(getCurrentMonthKey());
       setSelectedCategoryId(null);
-      setActiveView('budget');
-      pushToast('Your household budget is ready', 'Plan your real cash with Payday Ritual');
+      setActiveView('workspace');
+      pushToast('Your household budget is ready', 'Explore your live cash-flow workspace');
     },
     [pushToast],
   );
@@ -1680,18 +1828,26 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const resetToSampleData = useCallback(() => {
     const seeded = createSeedBudgetState();
     setState(seeded);
+    setIsSampleBarDismissed(false);
+    try {
+      localStorage.removeItem(SAMPLE_BAR_DISMISSED_KEY);
+    } catch {
+      // ignore
+    }
     setSelectedMonth(getCurrentMonthKey());
     setSelectedCategoryId(null);
-    setActiveView('budget');
+    setActiveDrillDownRef(null);
+    setActiveView('workspace');
     pushToast('Restored Sample Data', 'Loaded 4 months of realistic household data');
   }, [pushToast]);
 
   const startFreshBlank = useCallback(() => {
     const blank = createBlankBudgetState();
-    setState(blank);
+    setState({ ...blank, isSampleData: false });
     setSelectedMonth(getCurrentMonthKey());
     setSelectedCategoryId(null);
-    setActiveView('budget');
+    setActiveDrillDownRef(null);
+    setActiveView('workspace');
     pushToast('Started Fresh Budget', 'Cleared all sample accounts and transactions');
   }, [pushToast]);
 
@@ -1722,6 +1878,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setState({
           schemaVersion: parsed.schemaVersion ?? CURRENT_SCHEMA_VERSION,
           budgetName: parsed.budgetName || 'Santana Budget',
+          isSampleData: false,
           accounts: parsed.accounts,
           categoryGroups: parsed.categoryGroups,
           categories: parsed.categories,
@@ -1861,6 +2018,164 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [moveMoney, saveScheduledTransaction, state.categories, pushToast],
   );
 
+  const setTransactionsReviewed = useCallback(
+    (txIds: string[], reviewed: boolean) => {
+      if (txIds.length === 0) return;
+      const snapshotTxs = state.transactions;
+      setState((prev) => ({
+        ...prev,
+        transactions: applySetTransactionsReviewed(prev.transactions, txIds, reviewed),
+      }));
+      pushToast(
+        reviewed
+          ? `Marked ${txIds.length} ${txIds.length === 1 ? 'transaction' : 'transactions'} reviewed`
+          : `Marked ${txIds.length} ${txIds.length === 1 ? 'transaction' : 'transactions'} unreviewed`,
+        undefined,
+        () => {
+          setState((prev) => ({ ...prev, transactions: snapshotTxs }));
+        },
+      );
+    },
+    [state.transactions, pushToast],
+  );
+
+  const quickRecategorizeTransactions = useCallback(
+    (txIds: string[], categoryId: string | null) => {
+      if (txIds.length === 0) return;
+      const snapshotTxs = state.transactions;
+      const catName = categoryId
+        ? (state.categories.find((c) => c.id === categoryId)?.name ?? 'Category')
+        : 'Cash to Plan';
+      setState((prev) => ({
+        ...prev,
+        transactions: applyQuickRecategorizeTransactions(prev.transactions, txIds, categoryId),
+      }));
+      pushToast(
+        `Categorized ${txIds.length} ${txIds.length === 1 ? 'item' : 'items'} as ${catName}`,
+        'Marked reviewed',
+        () => {
+          setState((prev) => ({ ...prev, transactions: snapshotTxs }));
+        },
+      );
+    },
+    [state.transactions, state.categories, pushToast],
+  );
+
+  const saveTransactionSplits = useCallback(
+    (txId: string, splits: TransactionSplit[]) => {
+      const snapshotTxs = state.transactions;
+      setState((prev) => ({
+        ...prev,
+        transactions: applySaveTransactionSplits(prev.transactions, prev.accounts, txId, splits),
+      }));
+      pushToast('Saved split transaction', 'Marked reviewed', () => {
+        setState((prev) => ({ ...prev, transactions: snapshotTxs }));
+      });
+    },
+    [state.transactions, pushToast],
+  );
+
+  const executeUnifiedAction = useCallback(
+    (action: UnifiedProposalAction, signature?: string) => {
+      if (action.type === 'move_money') {
+        moveMoney(action.month, action.fromId, action.toId, action.amountCents);
+      } else if (action.type === 'assign_rta') {
+        setState((prev) => {
+          const monthMap = { ...(prev.assignments[action.month] ?? {}) };
+          monthMap[action.categoryId] = (monthMap[action.categoryId] ?? 0) + action.amountCents;
+          return {
+            ...prev,
+            assignments: {
+              ...prev.assignments,
+              [action.month]: monthMap,
+            },
+          };
+        });
+        const catName = state.categories.find((c) => c.id === action.categoryId)?.name ?? 'Category';
+        pushToast(`Assigned ${formatCents(action.amountCents)} to ${catName}`, 'Applied from Workspace');
+      } else if (action.type === 'create_schedule') {
+        saveScheduledTransaction({
+          accountId: action.accountId,
+          payee: action.payee,
+          categoryId: action.categoryId,
+          memo: 'Created from Action Feed',
+          amount: action.amountCents,
+          frequency: action.frequency,
+          nextDate: action.nextDate,
+          autoPost: false,
+          paused: false,
+        });
+      } else if (action.type === 'navigate_triage') {
+        if (action.accountId) {
+          openAccountView(action.accountId);
+        } else {
+          setActiveView('workspace');
+        }
+        return;
+      } else if (action.type === 'open_simulator') {
+        setActiveView('workspace');
+        return;
+      }
+
+      const today = getTodayISO();
+      setState((prev) => {
+        const memory = resolveHouseholdMemory(prev);
+        return {
+          ...prev,
+          householdMemory: {
+            ...memory,
+            approvedProposalCount: memory.approvedProposalCount + 1,
+            ...(action.type === 'acknowledge' && signature
+              ? {
+                dismissedProposalSignatures: {
+                  ...memory.dismissedProposalSignatures,
+                  [signature]: today,
+                },
+              }
+              : {}),
+          },
+        };
+      });
+    },
+    [moveMoney, saveScheduledTransaction, openAccountView, state.categories, pushToast],
+  );
+
+  const applyQuickSwap = useCallback(
+    (input: QuickStartInput) => {
+      const nextState = buildQuickStartBudgetState(input);
+      setState(nextState);
+      setActiveDrillDownRef(null);
+      setIsQuickSwapOpen(false);
+      setSelectedCategoryId(null);
+      setSelectedMonth(input.asOfDate.slice(0, 7));
+      setActiveView('workspace');
+      pushToast('Your household workspace is live', 'Envelopes and cash-flow map ready');
+    },
+    [pushToast],
+  );
+
+  const exitSampleMode = useCallback(() => {
+    setIsQuickSwapOpen(true);
+  }, []);
+
+  const addCategoryPaydownAssignment = useCallback(
+    (month: string, categoryId: string, monthlyCents: number) => {
+      if (monthlyCents <= 0) return;
+      setState((prev) => {
+        const monthMap = { ...(prev.assignments[month] ?? {}) };
+        monthMap[categoryId] = (monthMap[categoryId] ?? 0) + monthlyCents;
+        return {
+          ...prev,
+          assignments: {
+            ...prev.assignments,
+            [month]: monthMap,
+          },
+        };
+      });
+    },
+    [],
+  );
+
   const value = useMemo<BudgetContextValue>(() => ({
     state,
     allMonths,
@@ -1948,6 +2263,26 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     dismissProposal,
     resetDismissedProposals,
     approveProposal,
+    workspaceSnapshot,
+    accountSummary,
+    triageTable,
+    activeDrillDownRef,
+    activeDrillDownPayload,
+    openDrillDown,
+    closeDrillDown,
+    isSampleMode,
+    isSampleBarDismissed,
+    dismissSampleBanner,
+    restoreSampleBanner,
+    isQuickSwapOpen,
+    setIsQuickSwapOpen,
+    setTransactionsReviewed,
+    quickRecategorizeTransactions,
+    saveTransactionSplits,
+    executeUnifiedAction,
+    applyQuickSwap,
+    exitSampleMode,
+    addCategoryPaydownAssignment,
     toasts,
     dismissToast,
   }), [
@@ -2025,6 +2360,26 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     dismissProposal,
     resetDismissedProposals,
     approveProposal,
+    workspaceSnapshot,
+    accountSummary,
+    triageTable,
+    activeDrillDownRef,
+    activeDrillDownPayload,
+    openDrillDown,
+    closeDrillDown,
+    isSampleMode,
+    isSampleBarDismissed,
+    dismissSampleBanner,
+    restoreSampleBanner,
+    isQuickSwapOpen,
+    setIsQuickSwapOpen,
+    setTransactionsReviewed,
+    quickRecategorizeTransactions,
+    saveTransactionSplits,
+    executeUnifiedAction,
+    applyQuickSwap,
+    exitSampleMode,
+    addCategoryPaydownAssignment,
     toasts,
     dismissToast,
   ]);

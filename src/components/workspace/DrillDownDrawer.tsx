@@ -287,7 +287,7 @@ export const DrillDownDrawer: React.FC<{
                 </div>
               )}
 
-              {splittingTx ? (
+              {splittingTx && (
                 <div data-drawer-no-drag className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
@@ -465,7 +465,9 @@ export const DrillDownDrawer: React.FC<{
                     </div>
                   </div>
                 </div>
-              ) : payload.items.length === 0 ? (
+              )}
+
+              {!splittingTx && payload.items.length === 0 && (
                 <div className="py-10 text-center space-y-2">
                   <p className="text-[13px] font-medium text-[var(--text-secondary)]">
                     No line items for this selection
@@ -474,7 +476,9 @@ export const DrillDownDrawer: React.FC<{
                     Close
                   </DrawerClose>
                 </div>
-              ) : (
+              )}
+
+              {!splittingTx && payload.items.length > 0 && (
                 <div className="divide-y divide-[var(--border-subtle)] rounded-[4px] border border-[var(--border)] overflow-hidden">
                   {payload.items.map((item) => {
                     const tx = item.transactionId ? txMap.get(item.transactionId) : undefined;

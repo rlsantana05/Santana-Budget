@@ -13,7 +13,7 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
-import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox';
+import { Checkbox, CheckboxGroup, CheckboxIndicator } from '@ui-sdk/react/checkbox';
 import {
   Popover,
   PopoverContent,
@@ -43,7 +43,8 @@ import { useBudget } from '../../store/BudgetContext';
 import { formatCents, formatCompactDate } from '../../utils/format';
 import { confirmAction } from '../ConfirmDialog';
 
-export interface TransactionTriageTableViewProps extends TransactionTriageTableProps {
+export interface TransactionTriageTableViewProps {
+  data: TransactionTriageTableProps;
   enableGlobalShortcuts?: boolean;
   onDrillDown?: (ref: DrillDownRef) => void;
   focusTriggerNonce?: number;
@@ -65,11 +66,7 @@ const SHORTCUT_LEGEND = [
 ] as const;
 
 export const TransactionTriageTable: React.FC<TransactionTriageTableViewProps> = ({
-  title,
-  summary: initialSummary,
-  filter: initialFilter,
-  sort: initialSort,
-  rows: initialRows,
+  data,
   enableGlobalShortcuts = false,
   onDrillDown,
   focusTriggerNonce = 0,
@@ -77,6 +74,13 @@ export const TransactionTriageTable: React.FC<TransactionTriageTableViewProps> =
   error,
   onRetry,
 }) => {
+  const {
+    title,
+    summary: initialSummary,
+    filter: initialFilter,
+    sort: initialSort,
+    rows: initialRows,
+  } = data;
   const {
     state,
     setTransactionsReviewed,
@@ -108,6 +112,7 @@ export const TransactionTriageTable: React.FC<TransactionTriageTableViewProps> =
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const tableContainerRef = useRef<HTMLDivElement>(null);
+  const lastHandledFocusNonceRef = useRef<number>(0);
 
   const effectiveStatus: TriageFilterStatus = clearedFilter !== 'all' ? clearedFilter : tabStatus;
 
@@ -149,9 +154,10 @@ export const TransactionTriageTable: React.FC<TransactionTriageTableViewProps> =
 
   const { summary, rows } = liveTable;
 
-  // Focus first unreviewed row when requested externally (e.g. Unreviewed MetricBlock click)
+  // Focus first unreviewed row only when a new external focus trigger arrives
   useEffect(() => {
-    if (focusTriggerNonce > 0) {
+    if (focusTriggerNonce > lastHandledFocusNonceRef.current) {
+      lastHandledFocusNonceRef.current = focusTriggerNonce;
       setTabStatus('unreviewed');
       setClearedFilter('all');
       const firstUnrev = rows.find((r) => !r.reviewed) ?? rows[0];
@@ -341,6 +347,7 @@ export const TransactionTriageTable: React.FC<TransactionTriageTableViewProps> =
     }
 
     if (e.key === 'Enter') {
+      if (target && (target.tagName === 'BUTTON' || target.tagName === 'A')) return;
       e.preventDefault();
       triggerInspect(activeRow, false);
     }
@@ -435,9 +442,7 @@ export const TransactionTriageTable: React.FC<TransactionTriageTableViewProps> =
   return (
     <section
       ref={tableContainerRef}
-      tabIndex={0}
       aria-label={title}
-      aria-activedescendant={activeCursorId ? `triage-row-${activeCursorId}` : undefined}
       onKeyDown={!enableGlobalShortcuts ? (e) => handleTriageKeyDown(e.nativeEvent) : undefined}
       data-sdui-component="transaction_triage_table"
       className="surface-card rounded-[4px] overflow-hidden outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)]"

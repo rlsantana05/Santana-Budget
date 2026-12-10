@@ -52,23 +52,25 @@ export interface SduiRenderContext {
   onInspectDrillDownPayload?: (payload: DrillDownDrawerProps) => void;
 }
 
-const DrillDownSummaryCard: React.FC<{
-  props: DrillDownDrawerProps;
+interface DrillDownSummaryCardProps {
+  payload: DrillDownDrawerProps;
   onInspect?: (payload: DrillDownDrawerProps) => void;
-}> = ({ props, onInspect }) => (
+}
+
+const DrillDownSummaryCard: React.FC<DrillDownSummaryCardProps> = ({ payload, onInspect }) => (
   <div className="rounded-[6px] surface-card p-4 space-y-3">
     <div className="flex items-start justify-between gap-2">
       <div>
-        <div className="text-[14px] font-semibold text-[var(--text-primary)]">{props.title}</div>
-        <div className="text-[12px] text-[var(--text-secondary)]">{props.subtitle}</div>
+        <div className="text-[14px] font-semibold text-[var(--text-primary)]">{payload.title}</div>
+        <div className="text-[12px] text-[var(--text-secondary)]">{payload.subtitle}</div>
       </div>
       <div className="font-mono-num text-[16px] font-semibold text-[var(--text-primary)]">
-        {formatCents(props.parentTotalCents)}
+        {formatCents(payload.parentTotalCents)}
       </div>
     </div>
 
     <div className="divide-y divide-[var(--border-subtle)] rounded-[4px] border border-[var(--border)] overflow-hidden">
-      {props.items.slice(0, 5).map((item) => (
+      {payload.items.slice(0, 5).map((item) => (
         <div key={item.id} className="px-3 py-2 flex items-center justify-between gap-2 text-[12.5px]">
           <span className="text-[var(--text-primary)] truncate">{item.label}</span>
           <span className="font-mono-num font-medium text-[var(--text-primary)] shrink-0">
@@ -84,13 +86,13 @@ const DrillDownSummaryCard: React.FC<{
         <span>
           Reconciled
           {' '}
-          {formatCents(props.itemsSumCents)}
+          {formatCents(payload.itemsSumCents)}
         </span>
       </span>
       {onInspect && (
         <button
           type="button"
-          onClick={() => onInspect(props)}
+          onClick={() => onInspect(payload)}
           className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[12px] font-medium bg-[var(--surface-nested)] border border-[var(--border)] hover:border-[var(--border-strong)] text-[var(--text-primary)] apple-transition"
         >
           <span>Open Drawer</span>
@@ -203,7 +205,7 @@ export const COMPONENT_REGISTRY = {
     Component: ActionCard,
     render: (props: ActionCardProps, ctx: SduiRenderContext) => (
       <ActionCard
-        {...props}
+        data={props}
         applied={ctx.approvedRebalanceIds.has(props.signature)}
         onExecute={ctx.onExecuteUnifiedAction}
         onDrillDown={ctx.onDrillDown}
@@ -215,7 +217,7 @@ export const COMPONENT_REGISTRY = {
     Component: CashFlowMapCard,
     render: (props: CashFlowMapProps, ctx: SduiRenderContext) => (
       <CashFlowMapCard
-        {...props}
+        data={props}
         onDrillDown={ctx.onDrillDown}
       />
     ),
@@ -225,7 +227,7 @@ export const COMPONENT_REGISTRY = {
     Component: MetricBlockCard,
     render: (props: MetricBlockProps, ctx: SduiRenderContext) => (
       <MetricBlockCard
-        {...props}
+        data={props}
         onDrillDown={ctx.onDrillDown}
       />
     ),
@@ -235,7 +237,7 @@ export const COMPONENT_REGISTRY = {
     Component: TransactionTriageTable,
     render: (props: TransactionTriageTableProps, ctx: SduiRenderContext) => (
       <TransactionTriageTable
-        {...props}
+        data={props}
         onDrillDown={ctx.onDrillDown}
       />
     ),
@@ -245,7 +247,7 @@ export const COMPONENT_REGISTRY = {
     Component: DrillDownSummaryCard,
     render: (props: DrillDownDrawerProps, ctx: SduiRenderContext) => (
       <DrillDownSummaryCard
-        props={props}
+        payload={props}
         onInspect={ctx.onInspectDrillDownPayload}
       />
     ),
@@ -254,7 +256,7 @@ export const COMPONENT_REGISTRY = {
     schema: WhatIfSimulatorPropsSchema,
     Component: WhatIfSimulatorCard,
     render: (props: WhatIfSimulatorProps) => (
-      <WhatIfSimulatorCard {...props} />
+      <WhatIfSimulatorCard data={props} />
     ),
   },
 } as const;

@@ -96,7 +96,7 @@ export const WorkspaceView: React.FC = () => {
             return (
               <MetricBlockCard
                 key={metric.id}
-                {...metric}
+                data={metric}
                 active={isActive}
                 drawerId={DRILL_DOWN_DRAWER_ID}
                 onSelect={
@@ -115,7 +115,7 @@ export const WorkspaceView: React.FC = () => {
 
         {/* 2. Cash-Flow Routing Map */}
         <CashFlowMapCard
-          {...workspaceSnapshot.cashFlowMap}
+          data={workspaceSnapshot.cashFlowMap}
           activeNodeKey={activeBucketKey}
           onDrillDown={openDrillDown}
           onAddPaycheck={() => openAddTransaction()}
@@ -140,7 +140,7 @@ export const WorkspaceView: React.FC = () => {
               {visibleActions.map((card) => (
                 <ActionCard
                   key={card.id}
-                  {...card}
+                  data={card}
                   applied={appliedSignatures.has(card.signature)}
                   onExecute={handleActionExecute}
                   onDrillDown={openDrillDown}
@@ -155,7 +155,7 @@ export const WorkspaceView: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <div ref={triageSectionRef} className="lg:col-span-7 min-w-0">
             <TransactionTriageTable
-              {...triageTable}
+              data={triageTable}
               enableGlobalShortcuts
               focusTriggerNonce={triageFocusNonce}
               onDrillDown={openDrillDown}
@@ -164,7 +164,7 @@ export const WorkspaceView: React.FC = () => {
 
           <div ref={simulatorSectionRef} className="lg:col-span-5 min-w-0">
             <WhatIfSimulatorCard
-              {...simulatorProps}
+              data={simulatorProps}
               onEnterBalance={() => setIsQuickSwapOpen(true)}
             />
           </div>

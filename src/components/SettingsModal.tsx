@@ -12,7 +12,7 @@ export const SettingsModal: React.FC = () => {
     state,
     isSettingsOpen,
     setIsSettingsOpen,
-    setIsGuidedSetupOpen,
+    setIsQuickSwapOpen,
     openCsvImport,
     resetToSampleData,
     startFreshBlank,
@@ -139,16 +139,16 @@ export const SettingsModal: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setIsSettingsOpen(false);
-                  setIsGuidedSetupOpen(true);
+                  setIsQuickSwapOpen(true);
                 }}
-                className="w-full flex items-center justify-between px-4 py-3 rounded-[14px] bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] text-left apple-transition"
+                className="w-full flex items-center justify-between px-4 py-3 rounded-[6px] bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] text-left apple-transition"
               >
                 <div>
                   <div className="text-[13.5px] font-medium text-[var(--accent)]">
-                    Guided Setup
+                    Quick Setup
                   </div>
                   <div className="text-[11.5px] text-[var(--text-secondary)] mt-0.5">
-                    Set up paychecks, accounts, and top bills step by step
+                    Enter checking, paycheck, and essential bills in 60 seconds
                   </div>
                 </div>
                 <Sparkles className="w-4 h-4 text-[var(--accent)] shrink-0 ml-3" />

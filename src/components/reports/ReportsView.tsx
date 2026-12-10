@@ -2,34 +2,39 @@ import React, { useMemo, useState } from 'react';
 import {
   Activity, BarChart3, PieChart, TrendingUp,
 } from 'lucide-react';
+import { Tabs, TabsList, TabsTab } from '@ui-sdk/react/tabs';
 import { useBudget } from '../../store/BudgetContext';
 import {
-  computeIncomeVsExpense,
-  computeNetWorthHistory,
-  computeSpendingBreakdown,
+  computeReportsSummary,
   getBudgetMonthRange,
 } from '../../engine/budgetEngine';
 import {
-  addMonths, formatCents, formatMonthLabel, getCurrentMonthKey,
+  addMonths,
+  bpsToCssPercent,
+  formatBps,
+  formatCents,
+  formatMonthLabel,
+  getCurrentMonthKey,
 } from '../../utils/format';
 import {
-  IncomeExpenseChart, MetricCard, NetWorthChart, SpendingRingChart,
+  IncomeExpenseChart,
+  MetricCard,
+  NetWorthChart,
+  SpendingRingChart,
 } from './ReportCharts';
 import { FinancialVitalsPanel } from './FinancialVitalsPanel';
 
 type ReportTab = 'vitals' | 'spending' | 'networth' | 'income_expense';
 type Timeframe = 'this_month' | 'last_3' | 'last_6' | 'all';
 
-const APPLE_CHART_COLORS = [
-  '#4A6FA5',
-  '#2E8B57',
-  '#C06C84',
-  '#7C6A9E',
-  '#B8862D',
-  '#3A8D99',
-  '#C85A53',
-  '#7D7B74',
-];
+const CHART_SERIES_COLORS = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+  'var(--chart-6)',
+] as const;
 
 export const ReportsView: React.FC = () => {
   const { state } = useBudget();
@@ -67,56 +72,38 @@ export const ReportsView: React.FC = () => {
     return getBudgetMonthRange(state, currentMonth);
   }, [timeframe, currentMonth, state]);
 
-  const monthsSet = useMemo(() => new Set(months), [months]);
+  const summary = useMemo(
+    () => computeReportsSummary(state, months, selectedAccountIds),
+    [state, months, selectedAccountIds],
+  );
 
-  const spendingData = useMemo(() => {
-    const raw = computeSpendingBreakdown(state, monthsSet, selectedAccountIds);
-    return {
-      ...raw,
-      items: raw.items.map((item, idx) => ({
-        ...item,
-        color: APPLE_CHART_COLORS[idx % APPLE_CHART_COLORS.length],
-      })),
-    };
-  }, [state, monthsSet, selectedAccountIds]);
+  const coloredSpendingItems = useMemo(
+    () => summary.spendingItems.map((item, idx) => ({
+      ...item,
+      color: CHART_SERIES_COLORS[idx % CHART_SERIES_COLORS.length],
+    })),
+    [summary.spendingItems],
+  );
 
-  const donutItems = useMemo(() => {
-    if (spendingData.items.length <= 6) return spendingData.items;
-    const top6 = spendingData.items.slice(0, 6);
-    const rest = spendingData.items.slice(6);
-    const otherAmount = rest.reduce((s, item) => s + item.amount, 0);
-    const otherPct = rest.reduce((s, item) => s + item.percentage, 0);
-    return [
-      ...top6,
-      {
-        categoryId: '__other__',
-        categoryName: `Other (${rest.length})`,
-        groupName: '',
-        amount: otherAmount,
-        percentage: otherPct,
-        color: '#8E8E93',
-      },
-    ];
-  }, [spendingData.items]);
+  const coloredDonutItems = useMemo(
+    () => summary.donutItems.map((item, idx) => ({
+      ...item,
+      amountCents: item.amount,
+      color: item.categoryId === '__other__'
+        ? 'var(--chart-6)'
+        : CHART_SERIES_COLORS[idx % CHART_SERIES_COLORS.length],
+    })),
+    [summary.donutItems],
+  );
 
   let ringHoveredId: string | null = null;
   if (hoveredSpendingId) {
-    if (donutItems.some((item) => item.categoryId === hoveredSpendingId)) {
+    if (coloredDonutItems.some((item) => item.categoryId === hoveredSpendingId)) {
       ringHoveredId = hoveredSpendingId;
-    } else if (donutItems.some((item) => item.categoryId === '__other__')) {
+    } else if (coloredDonutItems.some((item) => item.categoryId === '__other__')) {
       ringHoveredId = '__other__';
     }
   }
-
-  const netWorthData = useMemo(
-    () => computeNetWorthHistory(state, months, selectedAccountIds),
-    [state, months, selectedAccountIds],
-  );
-
-  const incomeExpenseData = useMemo(
-    () => computeIncomeVsExpense(state, months, selectedAccountIds),
-    [state, months, selectedAccountIds],
-  );
 
   const toggleAccount = (id: string) => {
     setExcludedAccountIds((prev) => {
@@ -134,25 +121,25 @@ export const ReportsView: React.FC = () => {
       id: 'vitals',
       label: 'Vitals & What-If',
       shortLabel: 'Vitals',
-      icon: <Activity className="w-3.5 h-3.5 shrink-0" />,
+      icon: <Activity className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
     },
     {
       id: 'spending',
       label: 'Spending',
       shortLabel: 'Spending',
-      icon: <PieChart className="w-3.5 h-3.5 shrink-0" />,
+      icon: <PieChart className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
     },
     {
       id: 'networth',
       label: 'Net Worth',
       shortLabel: 'Net Worth',
-      icon: <TrendingUp className="w-3.5 h-3.5 shrink-0" />,
+      icon: <TrendingUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
     },
     {
       id: 'income_expense',
       label: 'Income vs. Spending',
       shortLabel: 'In vs. Out',
-      icon: <BarChart3 className="w-3.5 h-3.5 shrink-0" />,
+      icon: <BarChart3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
     },
   ];
 
@@ -163,51 +150,78 @@ export const ReportsView: React.FC = () => {
     { id: 'all', label: 'All' },
   ];
 
+  const latestNetWorth = summary.netWorthPoints[summary.netWorthPoints.length - 1];
+  let savingsAccent: 'positive' | 'neutral' | 'danger' = 'danger';
+  if (summary.savingsRateBps >= 2000) savingsAccent = 'positive';
+  else if (summary.savingsRateBps >= 0) savingsAccent = 'neutral';
+
   return (
     <div className="flex-1 overflow-y-auto bg-[var(--canvas)] px-3.5 sm:px-4 lg:px-8 pt-4 sm:pt-6 pb-24 lg:pb-10">
-      <div className="max-w-[1160px] mx-auto space-y-5">
+      <div className="max-w-7xl mx-auto space-y-5">
         {/* Controls Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="max-w-full overflow-x-auto inline-flex items-center p-[3px] rounded-[11px] bg-[var(--control-bg)] self-start">
-            {reportTabs.map((t) => (
-              <button
-                type="button"
-                key={t.id}
-                onClick={() => {
-                  setTab(t.id);
-                  setHoveredMonthIdx(null);
-                  setHoveredSpendingId(null);
-                }}
-                className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-[8.5px] text-[12.5px] font-medium whitespace-nowrap shrink-0 apple-transition ${
-                  tab === t.id
-                    ? 'apple-pill-active text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {t.icon}
-                <span className="sm:hidden">{t.shortLabel}</span>
-                <span className="hidden sm:inline">{t.label}</span>
-              </button>
-            ))}
-          </div>
+          <Tabs
+            value={tab}
+            onValueChange={(next) => {
+              if (
+                next === 'vitals'
+                || next === 'spending'
+                || next === 'networth'
+                || next === 'income_expense'
+              ) {
+                setTab(next);
+                setHoveredMonthIdx(null);
+                setHoveredSpendingId(null);
+              }
+            }}
+          >
+            <TabsList
+              aria-label="Report views"
+              className="max-w-full overflow-x-auto inline-flex items-center p-[3px] rounded-full bg-[var(--control-bg)] self-start"
+            >
+              {reportTabs.map((t) => (
+                <TabsTab
+                  key={t.id}
+                  value={t.id}
+                  className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-full text-[12.5px] font-medium whitespace-nowrap shrink-0 text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
+                >
+                  {t.icon}
+                  <span className="sm:hidden">{t.shortLabel}</span>
+                  <span className="hidden sm:inline">{t.label}</span>
+                </TabsTab>
+              ))}
+            </TabsList>
+          </Tabs>
 
           {tab !== 'vitals' && (
-            <div className="inline-flex items-center p-[3px] rounded-[11px] bg-[var(--control-bg)] self-start">
-              {timeframeOptions.map((tf) => (
-                <button
-                  type="button"
-                  key={tf.id}
-                  onClick={() => setTimeframe(tf.id)}
-                  className={`px-3 py-1.5 rounded-[8.5px] text-[12px] font-semibold apple-transition ${
-                    timeframe === tf.id
-                      ? 'apple-pill-active text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {tf.label}
-                </button>
-              ))}
-            </div>
+            <Tabs
+              value={timeframe}
+              onValueChange={(next) => {
+                if (
+                  next === 'this_month'
+                  || next === 'last_3'
+                  || next === 'last_6'
+                  || next === 'all'
+                ) {
+                  setTimeframe(next);
+                }
+              }}
+            >
+              <TabsList
+                aria-label="Report timeframe"
+                className="inline-flex items-center p-[3px] rounded-full bg-[var(--control-bg)] self-start"
+              >
+                {timeframeOptions.map((tf) => (
+                  <TabsTab
+                    key={tf.id}
+                    value={tf.id}
+                    className="px-3 py-1.5 rounded-full text-[12px] font-semibold text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:shadow-[var(--shadow-pill)] apple-transition"
+                  >
+                    {tf.label}
+                  </TabsTab>
+                ))}
+              </TabsList>
+            </Tabs>
           )}
         </div>
 
@@ -226,7 +240,7 @@ export const ReportsView: React.FC = () => {
                   onClick={() => toggleAccount(acc.id)}
                   className={`px-3 py-1 rounded-full border text-[13px] font-medium apple-transition ${
                     active
-                      ? 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-primary)] shadow-xs'
+                      ? 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-primary)]'
                       : 'bg-transparent border-[var(--border-subtle)] text-[var(--text-tertiary)] line-through opacity-65'
                   }`}
                 >
@@ -242,18 +256,17 @@ export const ReportsView: React.FC = () => {
 
         {/* TAB 1: SPENDING BREAKDOWN */}
         {tab === 'spending' && (
-          <div className="rounded-[22px] apple-card p-6 lg:p-7">
-            {spendingData.items.length === 0 ? (
+          <div className="rounded-[6px] surface-card p-5 lg:p-6">
+            {coloredSpendingItems.length === 0 ? (
               <div className="py-16 text-center text-[var(--text-secondary)] text-[14px]">
                 No categorized spending recorded in this period.
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-8 items-start">
-                {/* Apple Card-Inspired Ring Chart */}
                 <div className="flex flex-col items-center lg:sticky lg:top-4">
                   <SpendingRingChart
-                    items={donutItems}
-                    total={spendingData.total}
+                    items={coloredDonutItems}
+                    totalCents={summary.totalSpendingCents}
                     hoveredId={ringHoveredId}
                     onHover={setHoveredSpendingId}
                   />
@@ -264,20 +277,19 @@ export const ReportsView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Ranked Category Breakdown */}
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between pb-2.5 mb-1 border-b border-[var(--border-subtle)] text-[13px] font-medium text-[var(--text-tertiary)]">
+                  <div className="flex items-center justify-between pb-2.5 mb-1 border-b border-[var(--border-subtle)] text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[var(--text-tertiary)]">
                     <span>Category</span>
                     <span>Spent and share</span>
                   </div>
-                  {spendingData.items.map((item) => {
+                  {coloredSpendingItems.map((item) => {
                     const isHovered = hoveredSpendingId === item.categoryId;
                     return (
                       <div
                         key={item.categoryId}
                         onMouseEnter={() => setHoveredSpendingId(item.categoryId)}
                         onMouseLeave={() => setHoveredSpendingId(null)}
-                        className={`p-2.5 rounded-[12px] apple-transition cursor-default ${
+                        className={`p-2.5 rounded-[4px] apple-transition cursor-default ${
                           isHovered ? 'bg-[var(--row-selected)]' : 'hover:bg-[var(--row-hover)]'
                         }`}
                       >
@@ -300,9 +312,8 @@ export const ReportsView: React.FC = () => {
                             <span className="font-mono-num text-[13.5px] font-semibold text-[var(--text-primary)]">
                               {formatCents(item.amount)}
                             </span>
-                            <span className="font-mono-num text-[12px] text-[var(--text-tertiary)] w-11 text-right">
-                              {item.percentage.toFixed(1)}
-                              %
+                            <span className="font-mono-num text-[12px] text-[var(--text-tertiary)] w-12 text-right">
+                              {formatBps(item.shareBps)}
                             </span>
                           </div>
                         </div>
@@ -310,7 +321,7 @@ export const ReportsView: React.FC = () => {
                           <div
                             className="h-full rounded-full apple-transition"
                             style={{
-                              width: `${Math.max(2, item.percentage)}%`,
+                              width: bpsToCssPercent(item.shareBps),
                               backgroundColor: item.color,
                             }}
                           />
@@ -327,58 +338,50 @@ export const ReportsView: React.FC = () => {
         {/* TAB 2: NET WORTH */}
         {tab === 'networth' && (
           <div className="space-y-4">
-            {netWorthData.length > 0 && (() => {
-              const latest = netWorthData[netWorthData.length - 1];
-              const first = netWorthData[0];
-              const delta = latest.netWorth - first.netWorth;
-              return (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                  <MetricCard
-                    label="Current Net Worth"
-                    value={formatCents(latest.netWorth)}
-                    accent={latest.netWorth >= 0 ? 'positive' : 'danger'}
-                  />
-                  <MetricCard label="Total Assets" value={formatCents(latest.assets)} />
-                  <MetricCard
-                    label="Total Debts"
-                    value={formatCents(latest.debts)}
-                    accent={latest.debts > 0 ? 'warning' : 'neutral'}
-                  />
-                  <MetricCard
-                    label="Period Change"
-                    value={formatCents(delta, { showSign: true })}
-                    accent={delta >= 0 ? 'positive' : 'danger'}
-                  />
-                </div>
-              );
-            })()}
+            {latestNetWorth && (
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <MetricCard
+                  label="Current Net Worth"
+                  value={formatCents(latestNetWorth.netWorth)}
+                  accent={latestNetWorth.netWorth >= 0 ? 'positive' : 'danger'}
+                />
+                <MetricCard label="Total Assets" value={formatCents(latestNetWorth.assets)} />
+                <MetricCard
+                  label="Total Debts"
+                  value={formatCents(latestNetWorth.debts)}
+                  accent={latestNetWorth.debts > 0 ? 'warning' : 'neutral'}
+                />
+                <MetricCard
+                  label="Period Change"
+                  value={formatCents(summary.netWorthDeltaCents, { showSign: true })}
+                  accent={summary.netWorthDeltaCents >= 0 ? 'positive' : 'danger'}
+                />
+              </div>
+            )}
 
-            <div className="rounded-[22px] apple-card p-6">
+            <div className="rounded-[6px] surface-card p-5 sm:p-6">
               <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
                 <h3 className="font-display font-semibold text-[15.5px] text-[var(--text-primary)]">
-                  Assets, Debts & Net Worth
+                  Assets, Debts &amp; Net Worth
                 </h3>
                 <div className="flex items-center gap-4 text-[12px] text-[var(--text-secondary)]">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-[var(--positive)]/80" />
-                    {' '}
-                    Assets
+                    {' Assets'}
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-[var(--danger)]/80" />
-                    {' '}
-                    Debts
+                    {' Debts'}
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-3 h-[2.5px] rounded-full bg-[var(--accent)]" />
-                    {' '}
-                    Net Worth
+                    {' Net Worth'}
                   </span>
                 </div>
               </div>
 
               <NetWorthChart
-                points={netWorthData}
+                points={summary.netWorthPoints}
                 hoveredIdx={hoveredMonthIdx}
                 onHover={setHoveredMonthIdx}
               />
@@ -389,33 +392,22 @@ export const ReportsView: React.FC = () => {
         {/* TAB 3: INCOME VS EXPENSE */}
         {tab === 'income_expense' && (
           <div className="space-y-4">
-            {(() => {
-              const totalInc = incomeExpenseData.reduce((s, p) => s + p.income, 0);
-              const totalExp = incomeExpenseData.reduce((s, p) => s + p.expense, 0);
-              const net = totalInc - totalExp;
-              const savingsRate = totalInc > 0 ? (net / totalInc) * 100 : 0;
-              let savingsAccent: 'positive' | 'neutral' | 'danger' = 'danger';
-              if (savingsRate >= 20) savingsAccent = 'positive';
-              else if (savingsRate >= 0) savingsAccent = 'neutral';
-              return (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                  <MetricCard label="Total Income" value={formatCents(totalInc)} accent="positive" />
-                  <MetricCard label="Total Expenses" value={formatCents(totalExp)} />
-                  <MetricCard
-                    label="Net Cash Flow"
-                    value={formatCents(net, { showSign: true })}
-                    accent={net >= 0 ? 'positive' : 'danger'}
-                  />
-                  <MetricCard
-                    label="Savings Rate"
-                    value={`${savingsRate.toFixed(1)}%`}
-                    accent={savingsAccent}
-                  />
-                </div>
-              );
-            })()}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <MetricCard label="Total Income" value={formatCents(summary.totalIncomeCents)} accent="positive" />
+              <MetricCard label="Total Expenses" value={formatCents(summary.totalExpenseCents)} />
+              <MetricCard
+                label="Net Cash Flow"
+                value={formatCents(summary.netCashFlowCents, { showSign: true })}
+                accent={summary.netCashFlowCents >= 0 ? 'positive' : 'danger'}
+              />
+              <MetricCard
+                label="Savings Rate"
+                value={formatBps(summary.savingsRateBps)}
+                accent={savingsAccent}
+              />
+            </div>
 
-            <div className="rounded-[22px] apple-card p-6">
+            <div className="rounded-[6px] surface-card p-5 sm:p-6">
               <div className="flex items-center justify-between mb-5 flex-wrap gap-2">
                 <h3 className="font-display font-semibold text-[15.5px] text-[var(--text-primary)]">
                   Monthly Income vs. Spending
@@ -423,28 +415,26 @@ export const ReportsView: React.FC = () => {
                 <div className="flex items-center gap-4 text-[12px] text-[var(--text-secondary)]">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-[var(--positive)]" />
-                    {' '}
-                    Income
+                    {' Income'}
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-[var(--danger)]/80" />
-                    {' '}
-                    Expense
+                    {' Expense'}
                   </span>
                 </div>
               </div>
 
               <IncomeExpenseChart
-                points={incomeExpenseData}
+                points={summary.incomeExpensePoints}
                 hoveredIdx={hoveredMonthIdx}
                 onHover={setHoveredMonthIdx}
               />
             </div>
 
             {/* Clean Tabular Breakdown */}
-            <div className="rounded-[22px] apple-card overflow-hidden">
+            <div className="rounded-[4px] surface-card overflow-hidden">
               <div className="sm:hidden divide-y divide-[var(--border-subtle)]">
-                {incomeExpenseData.map((pt) => (
+                {summary.incomeExpensePoints.map((pt) => (
                   <div key={pt.month} className="px-4 py-3.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[14px] font-medium text-[var(--text-primary)]">
@@ -475,7 +465,7 @@ export const ReportsView: React.FC = () => {
               </div>
 
               <table className="hidden sm:table w-full text-left border-collapse">
-                <thead className="border-b border-[var(--border-subtle)] bg-[var(--surface-nested)]/45 text-[13px] font-medium text-[var(--text-tertiary)]">
+                <thead className="border-b border-[var(--border-subtle)] bg-[var(--surface-nested)]/45 text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--text-tertiary)]">
                   <tr>
                     <th className="py-3 px-5">Month</th>
                     <th className="py-3 px-5 text-right">Income</th>
@@ -484,7 +474,7 @@ export const ReportsView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)] text-[13.5px]">
-                  {incomeExpenseData.map((pt) => (
+                  {summary.incomeExpensePoints.map((pt) => (
                     <tr key={pt.month} className="hover:bg-[var(--row-hover)] apple-transition">
                       <td className="py-3 px-5 font-medium text-[var(--text-primary)]">
                         {formatMonthLabel(pt.month, 'long')}

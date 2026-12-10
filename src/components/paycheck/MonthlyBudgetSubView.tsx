@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { Tabs, TabsList, TabsTab } from '@ui-sdk/react/tabs';
 import {
+  computeMonthlyPlanTotals,
   formatDollars,
   formatScheduledDatesSummary,
   round2,
@@ -30,12 +32,13 @@ export const MonthlyBudgetSubView: React.FC<MonthlyBudgetSubViewProps> = ({
   const [monthlyAmount, setMonthlyAmount] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const incomeItems = items.filter((i) => i.kind === 'income');
-  const expenseItems = items.filter((i) => i.kind === 'expense');
+  const incomeItems = useMemo(() => items.filter((i) => i.kind === 'income'), [items]);
+  const expenseItems = useMemo(() => items.filter((i) => i.kind === 'expense'), [items]);
 
-  const totalIncome = round2(incomeItems.reduce((sum, i) => sum + i.monthlyTotal, 0));
-  const totalExpenses = round2(expenseItems.reduce((sum, i) => sum + i.monthlyTotal, 0));
-  const netPlanned = round2(totalIncome - totalExpenses);
+  const { totalIncome, totalExpenses, netPlanned } = useMemo(
+    () => computeMonthlyPlanTotals(items),
+    [items],
+  );
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -64,13 +67,13 @@ export const MonthlyBudgetSubView: React.FC<MonthlyBudgetSubViewProps> = ({
     sectionTotal: number,
     isIncomeSection: boolean,
   ) => (
-    <section className="rounded-[20px] apple-card overflow-hidden">
+    <section className="rounded-[6px] surface-card overflow-hidden">
       <div className="px-5 py-3.5 bg-[var(--surface-nested)] border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <h2 className="font-display text-[15px] font-semibold text-[var(--text-primary)]">
             {title}
           </h2>
-          <span className="px-2 py-0.5 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[11.5px] font-medium font-mono-num text-[var(--text-secondary)]">
+          <span className="px-2 py-0.5 rounded-[4px] bg-[var(--surface)] border border-[var(--border)] text-[11.5px] font-medium font-mono-num text-[var(--text-secondary)]">
             {sectionItems.length}
           </span>
         </div>
@@ -100,11 +103,7 @@ export const MonthlyBudgetSubView: React.FC<MonthlyBudgetSubViewProps> = ({
                 <div className="flex items-center gap-3 min-w-0">
                   <span
                     aria-hidden="true"
-                    className="w-8 h-8 rounded-[10px] shrink-0 flex items-center justify-center"
-                    style={{
-                      backgroundColor: `${visual.color}1F`,
-                      color: visual.color,
-                    }}
+                    className="w-8 h-8 rounded-[6px] shrink-0 flex items-center justify-center bg-[var(--surface-nested)] text-[var(--text-secondary)]"
                   >
                     {visual.icon}
                   </span>
@@ -115,13 +114,13 @@ export const MonthlyBudgetSubView: React.FC<MonthlyBudgetSubViewProps> = ({
                         {item.name}
                       </span>
                       {item.splitMode === 'custom' && (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--surface-nested)] text-[10.5px] font-medium text-[var(--text-secondary)]">
+                        <span className="px-2 py-0.5 rounded-[4px] bg-[var(--surface-nested)] text-[10.5px] font-medium text-[var(--text-secondary)]">
                           Custom
                         </span>
                       )}
                     </div>
                     <div>
-                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[var(--surface-nested)] text-[11.5px] font-medium font-mono-num text-[var(--text-secondary)]">
+                      <span className="inline-block px-2 py-0.5 rounded-[4px] bg-[var(--surface-nested)] text-[11.5px] font-medium font-mono-num text-[var(--text-secondary)]">
                         {formatScheduledDatesSummary(monthKey, item.dates)}
                       </span>
                     </div>
@@ -141,10 +140,10 @@ export const MonthlyBudgetSubView: React.FC<MonthlyBudgetSubViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onScheduleItem(item.id)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] text-[12.5px] font-semibold text-[var(--accent)] apple-transition"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--surface-nested)] border border-[var(--border)] hover:border-[var(--border-strong)] text-[12.5px] font-semibold text-[var(--accent)] apple-transition"
                     >
                       <span>Schedule</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
 
                     <button
@@ -154,7 +153,7 @@ export const MonthlyBudgetSubView: React.FC<MonthlyBudgetSubViewProps> = ({
                       title={`Delete ${item.name}`}
                       className="p-1.5 rounded-full text-[var(--text-tertiary)] hover:text-[var(--danger)] hover:bg-[var(--danger-bg)] apple-transition"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -172,7 +171,7 @@ export const MonthlyBudgetSubView: React.FC<MonthlyBudgetSubViewProps> = ({
       <form
         onSubmit={handleSubmit}
         data-testid="add-budget-plan-form"
-        className="rounded-[20px] apple-card p-5 space-y-3"
+        className="rounded-[6px] surface-card p-5 space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-display text-[15px] font-semibold text-[var(--text-primary)]">
@@ -200,7 +199,7 @@ export const MonthlyBudgetSubView: React.FC<MonthlyBudgetSubViewProps> = ({
                 if (formError) setFormError(null);
               }}
               placeholder="e.g. Side Freelance or Water Bill"
-              className="w-full px-3.5 py-2 rounded-[11px] bg-[var(--surface-nested)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none text-[13.5px] font-medium text-[var(--text-primary)] apple-transition"
+              className="w-full px-3.5 py-2 rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none text-[13.5px] font-medium text-[var(--text-primary)] apple-transition"
             />
           </div>
 
@@ -208,34 +207,30 @@ export const MonthlyBudgetSubView: React.FC<MonthlyBudgetSubViewProps> = ({
             <span className="block text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--text-tertiary)] mb-1">
               Type
             </span>
-            <div
-              role="group"
-              aria-label="Item Type"
-              className="inline-flex rounded-[10px] bg-[var(--control-bg)] p-[3px]"
+            <Tabs
+              value={kind}
+              onValueChange={(next) => {
+                if (next === 'income' || next === 'expense') setKind(next);
+              }}
             >
-              <button
-                type="button"
-                onClick={() => setKind('income')}
-                className={`px-3 py-1.5 rounded-[7.5px] text-[12.5px] apple-transition ${
-                  kind === 'income'
-                    ? 'apple-pill-active text-[var(--positive)] font-semibold'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
-                }`}
+              <TabsList
+                aria-label="Item Type"
+                className="inline-flex rounded-full bg-[var(--control-bg)] p-[3px]"
               >
-                Income
-              </button>
-              <button
-                type="button"
-                onClick={() => setKind('expense')}
-                className={`px-3 py-1.5 rounded-[7.5px] text-[12.5px] apple-transition ${
-                  kind === 'expense'
-                    ? 'apple-pill-active text-[var(--text-primary)] font-semibold'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
-                }`}
-              >
-                Expense
-              </button>
-            </div>
+                <TabsTab
+                  value="income"
+                  className="px-3 py-1.5 rounded-full text-[12.5px] font-medium text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--positive)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
+                >
+                  Income
+                </TabsTab>
+                <TabsTab
+                  value="expense"
+                  className="px-3 py-1.5 rounded-full text-[12.5px] font-medium text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
+                >
+                  Expense
+                </TabsTab>
+              </TabsList>
+            </Tabs>
           </div>
 
           <div>
@@ -256,17 +251,16 @@ export const MonthlyBudgetSubView: React.FC<MonthlyBudgetSubViewProps> = ({
                   setMonthlyAmount(next);
                   if (formError) setFormError(null);
                 }}
-                className="w-full pl-6 pr-3 py-2 rounded-[11px] bg-[var(--surface-nested)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none text-right text-[13.5px] font-semibold font-mono-num text-[var(--text-primary)] apple-transition"
+                className="w-full pl-6 pr-3 py-2 rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none text-right text-[13.5px] font-semibold font-mono-num text-[var(--text-primary)] apple-transition"
               />
             </div>
           </div>
 
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-semibold active:scale-[0.98] apple-transition"
-            style={{ boxShadow: '0 2px 8px rgba(0, 122, 255, 0.28)' }}
+            className="cta-primary inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-semibold active:scale-[0.98] apple-transition"
           >
-            <Plus className="w-4 h-4 stroke-[2.2]" />
+            <Plus className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
             <span>Add</span>
           </button>
         </div>

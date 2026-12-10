@@ -10,7 +10,8 @@ import {
 import type { DrillDownRef, MetricBlockProps, MetricUnit } from '../../engine/sduiContract';
 import { formatBps, formatCents } from '../../utils/format';
 
-export interface MetricBlockCardProps extends MetricBlockProps {
+export interface MetricBlockCardProps {
+  data: MetricBlockProps;
   active?: boolean;
   drawerId?: string;
   loading?: boolean;
@@ -39,16 +40,7 @@ function formatMetricDelta(deltaValue: number | undefined, deltaBps: number | un
 }
 
 export const MetricBlockCard: React.FC<MetricBlockCardProps> = ({
-  id,
-  label,
-  unit,
-  value,
-  deltaValue,
-  deltaBps,
-  comparisonLabel,
-  tone,
-  subtitle,
-  drillDownRef,
+  data,
   active = false,
   drawerId,
   loading = false,
@@ -57,6 +49,18 @@ export const MetricBlockCard: React.FC<MetricBlockCardProps> = ({
   onDrillDown,
   onSelect,
 }) => {
+  const {
+    id,
+    label,
+    unit,
+    value,
+    deltaValue,
+    deltaBps,
+    comparisonLabel,
+    tone,
+    subtitle,
+    drillDownRef,
+  } = data;
   if (loading) {
     return (
       <div

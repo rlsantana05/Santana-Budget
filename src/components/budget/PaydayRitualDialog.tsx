@@ -1,17 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@ui-sdk/react/dialog';
-import {
   ArrowLeft, ArrowRight, CheckCircle2, Sparkles, X,
 } from 'lucide-react';
 import { useBudget } from '../../store/BudgetContext';
 import {
+  AppDialog,
+  DialogClose,
+  DialogDescription,
+  DialogTitle,
+} from '../ui/AppDialog';
+import {
+  buildPaydayDraftPlan,
   computePaydayRecommendations,
   type PaydayRecommendationItem,
 } from '../../engine/cashFlowEngine';
@@ -30,25 +29,21 @@ interface PaydayRitualDialogProps {
 export const PaydayRitualDialog: React.FC<PaydayRitualDialogProps> = ({ open, onClose }) => {
   const { currentMonthData, selectedMonth } = useBudget();
   return (
-    <Dialog
+    <AppDialog
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
+      maxWidthClass="sm:max-w-lg"
+      contentClassName=""
     >
-      <DialogBackdrop className="fixed inset-0 z-50 bg-black/35 dark:bg-black/65 backdrop-blur-md transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0" />
-      <DialogContent
-        className="fixed inset-x-0 bottom-0 sm:inset-0 sm:m-auto h-fit max-h-[88dvh] flex flex-col w-full sm:w-[calc(100%-2rem)] sm:max-w-lg rounded-t-[26px] sm:rounded-[22px] bg-[var(--surface)] border-t sm:border border-[var(--border)] text-[var(--text-primary)] outline-none overflow-hidden transition-[opacity,transform] duration-150 data-starting-style:opacity-0 data-starting-style:translate-y-4 sm:data-starting-style:translate-y-0 sm:data-starting-style:scale-95 data-ending-style:opacity-0 data-ending-style:translate-y-4 sm:data-ending-style:translate-y-0 sm:data-ending-style:scale-95"
-        style={{ boxShadow: 'var(--shadow-sheet)' }}
-      >
-        {open && (
-          <PaydayRitualInner
-            key={`${selectedMonth}_${currentMonthData.readyToAssign}`}
-            onClose={onClose}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+      {open && (
+        <PaydayRitualInner
+          key={`${selectedMonth}_${currentMonthData.readyToAssign}`}
+          onClose={onClose}
+        />
+      )}
+    </AppDialog>
   );
 };
 
@@ -100,18 +95,12 @@ const PaydayRitualInner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     [state, currentMonthData],
   );
 
-  // Pre-fill Step 1 bills automatically up to available cash
+  // Pre-fill Step 1 bills automatically up to available cash via engine
   const [drafts, setDrafts] = useState<Record<string, string>>(() => {
+    const plan = buildPaydayDraftPlan(recommendations, initialRta);
     const initial: Record<string, string> = {};
-    let remaining = initialRta;
-    for (const item of recommendations) {
-      if (item.bucket === 'bills' && item.recommendedCents > 0 && remaining > 0) {
-        const give = Math.min(item.recommendedCents, remaining);
-        initial[item.categoryId] = formatCentsPlain(give);
-        remaining -= give;
-      } else {
-        initial[item.categoryId] = '';
-      }
+    for (const [catId, cents] of Object.entries(plan.initialDraftsCents)) {
+      initial[catId] = cents > 0 ? formatCentsPlain(cents) : '';
     }
     return initial;
   });
@@ -129,8 +118,12 @@ const PaydayRitualInner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     return map;
   }, [drafts]);
 
-  const totalAllocated = Object.values(parsedAmounts).reduce((s, n) => s + n, 0);
-  const remainingToPlan = initialRta - totalAllocated;
+  const liveDraftPlan = useMemo(
+    () => buildPaydayDraftPlan(recommendations, initialRta, parsedAmounts),
+    [recommendations, initialRta, parsedAmounts],
+  );
+  const totalAllocated = liveDraftPlan.totalAllocatedCents;
+  const remainingToPlan = liveDraftPlan.remainingToPlanCents;
   const activeStep = STEPS[stepIndex];
   const stepItems = recommendations.filter((r) => r.bucket === activeStep.bucket);
 
@@ -189,7 +182,7 @@ const PaydayRitualInner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         <div className="sm:hidden w-9 h-1 rounded-full bg-[var(--border-strong)] mx-auto" />
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-[6px] bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
@@ -209,7 +202,7 @@ const PaydayRitualInner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </DialogClose>
         </div>
 
-        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-[14px] bg-[var(--surface-nested)]">
+        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-[6px] bg-[var(--surface-nested)]">
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--text-tertiary)]">
               Cash Left to Plan
@@ -240,7 +233,7 @@ const PaydayRitualInner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               key={st.id}
               type="button"
               onClick={() => setStepIndex(idx)}
-              className={`py-1.5 px-2 rounded-lg text-[11.5px] font-semibold truncate apple-transition ${
+              className={`py-1.5 px-2 rounded-[6px] text-[11.5px] font-semibold truncate apple-transition ${
                 stepIndex === idx
                   ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                   : 'bg-[var(--surface-nested)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)]'
@@ -280,7 +273,7 @@ const PaydayRitualInner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </div>
 
         {stepItems.length === 0 ? (
-          <div className="py-8 text-center text-[13px] text-[var(--text-tertiary)] bg-[var(--surface-nested)] rounded-2xl">
+          <div className="py-8 text-center text-[13px] text-[var(--text-tertiary)] bg-[var(--surface-nested)] rounded-[6px]">
             Everything in this step is already covered ✓
           </div>
         ) : (
@@ -290,7 +283,7 @@ const PaydayRitualInner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               return (
                 <div
                   key={item.categoryId}
-                  className="flex items-center justify-between gap-3 p-3 rounded-[14px] bg-[var(--surface-nested)]"
+                  className="flex items-center justify-between gap-3 p-3 rounded-[6px] bg-[var(--surface-nested)]"
                 >
                   <div className="min-w-0">
                     <label
@@ -332,7 +325,7 @@ const PaydayRitualInner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                           const { value } = e.target;
                           setDrafts((prev) => ({ ...prev, [item.categoryId]: value }));
                         }}
-                        className="w-24 pl-6 pr-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] font-mono-num text-[13px] text-right text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                        className="w-24 pl-6 pr-2.5 py-1.5 rounded-[6px] bg-[var(--surface)] border border-[var(--border)] font-mono-num text-[13px] text-right text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                       />
                     </div>
                   </div>

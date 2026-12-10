@@ -123,7 +123,7 @@ export const PaycheckSummaryBar: React.FC<PaycheckSummaryBarProps> = ({
   return (
     <section
       aria-label="Paycheck risk and cash summary"
-      className="rounded-[24px] apple-card px-5 py-5 sm:px-6 sm:py-5"
+      className="rounded-[6px] surface-card px-5 py-5 sm:px-6 sm:py-5"
     >
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="flex items-center justify-between gap-5 min-w-0 flex-1">

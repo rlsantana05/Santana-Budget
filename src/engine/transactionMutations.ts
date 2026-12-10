@@ -52,10 +52,10 @@ export function computeTransactionSplitRemainder(
   parentAmountCents: number,
   splitAmountsCents: readonly number[],
 ): {
-  splitsSumCents: number;
-  remainingSplitCents: number;
-  isBalanced: boolean;
-} {
+    splitsSumCents: number;
+    remainingSplitCents: number;
+    isBalanced: boolean;
+  } {
   const parentAbs = Math.abs(Math.round(parentAmountCents));
   const splitsSumCents = splitAmountsCents.reduce((sum, amt) => sum + Math.round(amt), 0);
   const remainingSplitCents = parentAbs - splitsSumCents;

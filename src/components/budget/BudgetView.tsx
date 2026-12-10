@@ -1,5 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from '@ui-sdk/react/drawer';
+import { Tabs, TabsList, TabsTab } from '@ui-sdk/react/tabs';
+import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
@@ -20,7 +28,11 @@ import { useBudget } from '../../store/BudgetContext';
 import type {
   BudgetFilter, Category, CategoryGroup, ScheduledTransaction,
 } from '../../types/budget';
-import { computeCreditCardHealth, inferCategoryTier } from '../../engine/budgetEngine';
+import {
+  computeBudgetViewMetrics,
+  computeCreditCardHealth,
+  inferCategoryTier,
+} from '../../engine/budgetEngine';
 import {
   addDaysISO,
   computeAccountCashFlow,
@@ -29,7 +41,9 @@ import {
   getPrimaryCheckingAccount,
 } from '../../engine/cashFlowEngine';
 import {
+  bpsToCssPercent,
   evaluateCurrencyExpression,
+  formatBps,
   formatCents,
   formatCentsPlain,
   formatCompactDate,
@@ -76,6 +90,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
     addCategory,
     moveCategoryTo,
     setActiveView,
+    openDrillDown,
   } = useBudget();
 
   // Drag-and-drop state for groups and categories
@@ -146,18 +161,17 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
     (a, b) => (a.isIncomeGroup ? -1 : 0) - (b.isIncomeGroup ? -1 : 0) || a.sortOrder - b.sortOrder,
   );
 
-  const getCurrentMonthSchedShortfall = (catId: string, available: number): number => {
-    const sched = scheduledBillByCatId.get(catId);
-    if (!sched || sched.nextDate.slice(0, 7) > selectedMonth) return 0;
-    return Math.max(0, Math.abs(sched.amount) - Math.max(0, available));
-  };
+  const budgetMetrics = useMemo(
+    () => computeBudgetViewMetrics(state, currentMonthData, selectedMonth),
+    [state, currentMonthData, selectedMonth],
+  );
 
   const filterCategory = (cat: Category, group?: CategoryGroup): boolean => {
     if (budgetFilter === 'all') return true;
     if (group?.isIncomeGroup) return false;
     const comp = currentMonthData.categories[cat.id];
     if (!comp) return true;
-    const schedShortfall = getCurrentMonthSchedShortfall(cat.id, comp.available);
+    const schedShortfall = budgetMetrics.categoryRows[cat.id]?.schedShortfallCents ?? 0;
     if (budgetFilter === 'underfunded') return comp.targetUnderfunded > 0 || schedShortfall > 0;
     if (budgetFilter === 'overspent') return comp.overspendingType !== 'none' || comp.available < 0;
     if (budgetFilter === 'available') {
@@ -226,43 +240,22 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
     return null;
   })();
 
-  const totalOverspent = currentMonthData.totalOverspentCash + currentMonthData.totalOverspentCredit;
-
-  const regularCatsWithTargets = state.categories.filter((c) => !c.isCreditCardPayment && c.target);
-  const fundedTargetsCount = regularCatsWithTargets.filter(
-    (c) => (currentMonthData.categories[c.id]?.targetUnderfunded ?? 0) === 0,
-  ).length;
-  const targetsPct = regularCatsWithTargets.length > 0
-    ? Math.round((fundedTargetsCount / regularCatsWithTargets.length) * 100)
-    : 100;
-
-  const totalSpentCents = Object.values(currentMonthData.categories)
-    .filter((c) => {
-      const cat = state.categories.find((x) => x.id === c.categoryId);
-      return cat && !cat.isCreditCardPayment && c.activity < 0;
-    })
-    .reduce((s, c) => s + Math.abs(c.activity), 0);
-
-  const envelopeLeftCents = Object.values(currentMonthData.categories)
-    .filter((c) => {
-      const cat = state.categories.find((x) => x.id === c.categoryId);
-      return cat && !cat.isCreditCardPayment && c.available > 0;
-    })
-    .reduce((s, c) => s + c.available, 0);
-
+  const {
+    totalOverspentCents: totalOverspent,
+    targetsPctBps,
+    totalSpentCents,
+    envelopeLeftCents,
+    spentRibbonBps,
+    envRibbonBps,
+    rtaRibbonBps,
+  } = budgetMetrics;
   const rtaPositiveCents = Math.max(0, rta);
-  const allocationPool = totalSpentCents + envelopeLeftCents + rtaPositiveCents;
-  const spentRibbonPct = allocationPool > 0 ? Math.round((totalSpentCents / allocationPool) * 100) : 0;
-  const envRibbonPct = allocationPool > 0 ? Math.round((envelopeLeftCents / allocationPool) * 100) : 0;
-  const rtaRibbonPct = allocationPool > 0 ? Math.max(0, 100 - spentRibbonPct - envRibbonPct) : 0;
+  const showAllocationRibbon = spentRibbonBps > 0 || envRibbonBps > 0 || rtaRibbonBps > 0;
 
-  let heroGlowClass = 'hero-glow-neutral';
   let heroDotClass = 'bg-[var(--text-tertiary)]';
   if (rtaStatus === 'positive') {
-    heroGlowClass = 'hero-glow-positive';
     heroDotClass = 'bg-[var(--positive)]';
   } else if (rtaStatus === 'negative') {
-    heroGlowClass = 'hero-glow-negative';
     heroDotClass = 'bg-[var(--danger)]';
   }
 
@@ -274,7 +267,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
           {/* Left Main Column: Unified Hero + Category Cards */}
           <div className="flex-1 w-full min-w-0 space-y-5">
             {/* Unified "Ready to Assign" Hero Card */}
-            <div className={`relative rounded-[24px] apple-card overflow-hidden ${heroGlowClass}`}>
+            <div className="relative rounded-[6px] surface-card overflow-hidden">
               <div className="px-6 pt-5 pb-4 sm:pt-6 sm:pb-5 flex flex-col sm:flex-row items-center justify-between gap-4">
                 {(() => {
                   const formatted = formatCents(Math.abs(rta));
@@ -365,27 +358,27 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
               </div>
 
               {/* Allocation Ribbon */}
-              {allocationPool > 0 && (
+              {showAllocationRibbon && (
                 <div className="px-6 pb-4 space-y-2">
                   <div className="h-[6px] w-full rounded-full bg-[var(--control-bg)] overflow-hidden flex gap-[2px]">
-                    {spentRibbonPct > 0 && (
+                    {spentRibbonBps > 0 && (
                       <div
                         className="h-full rounded-full bg-[var(--text-primary)]/70 apple-transition"
-                        style={{ width: `${spentRibbonPct}%` }}
+                        style={{ width: bpsToCssPercent(spentRibbonBps) }}
                         title={`Spent: ${formatCents(totalSpentCents)}`}
                       />
                     )}
-                    {envRibbonPct > 0 && (
+                    {envRibbonBps > 0 && (
                       <div
                         className="h-full rounded-full bg-[var(--positive)] apple-transition"
-                        style={{ width: `${envRibbonPct}%` }}
+                        style={{ width: bpsToCssPercent(envRibbonBps) }}
                         title={`Left in envelopes: ${formatCents(envelopeLeftCents)}`}
                       />
                     )}
-                    {rtaRibbonPct > 0 && (
+                    {rtaRibbonBps > 0 && (
                       <div
                         className="h-full rounded-full bg-[var(--positive)]/30 apple-transition"
-                        style={{ width: `${rtaRibbonPct}%` }}
+                        style={{ width: bpsToCssPercent(rtaRibbonBps) }}
                         title={`Available to plan: ${formatCents(rtaPositiveCents)}`}
                       />
                     )}
@@ -396,8 +389,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                       <span>
                         Spent
                         {' '}
-                        {spentRibbonPct}
-                        %
+                        {formatBps(spentRibbonBps, { decimals: 0 })}
                       </span>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
@@ -405,8 +397,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                       <span>
                         In envelopes
                         {' '}
-                        {envRibbonPct}
-                        %
+                        {formatBps(envRibbonBps, { decimals: 0 })}
                       </span>
                     </span>
                     {rtaPositiveCents > 0 && (
@@ -415,8 +406,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                         <span>
                           Unassigned
                           {' '}
-                          {rtaRibbonPct}
-                          %
+                          {formatBps(rtaRibbonBps, { decimals: 0 })}
                         </span>
                       </span>
                     )}
@@ -445,8 +435,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                     Goals
                     {' '}
                     <strong className="font-mono-num font-semibold text-[var(--positive)]">
-                      {targetsPct}
-                      %
+                      {formatBps(targetsPctBps, { decimals: 0 })}
                     </strong>
                   </span>
                 </div>
@@ -467,30 +456,25 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
 
             {/* Filter Bar + Add Group */}
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div
-                className="max-w-full overflow-x-auto inline-flex items-center py-[4px] px-[4px] rounded-[11px] bg-[var(--control-bg)]"
-                role="group"
-                aria-label="Filter categories"
+              <Tabs
+                value={budgetFilter}
+                onValueChange={(nextFilter) => setBudgetFilter(nextFilter as BudgetFilter)}
               >
-                {filterTabs.map((tab) => {
-                  const active = budgetFilter === tab.id;
-                  return (
-                    <button
-                      type="button"
+                <TabsList
+                  aria-label="Filter categories"
+                  className="max-w-full overflow-x-auto inline-flex items-center p-[3px] rounded-[6px] bg-[var(--control-bg)]"
+                >
+                  {filterTabs.map((tab) => (
+                    <TabsTab
                       key={tab.id}
-                      aria-pressed={active}
-                      onClick={() => setBudgetFilter(tab.id)}
-                      className={`px-3 sm:px-3.5 py-1.5 rounded-[8px] text-[12.5px] font-medium whitespace-nowrap shrink-0 apple-transition ${
-                        active
-                          ? 'apple-pill-active text-[var(--text-primary)] font-semibold'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
+                      value={tab.id}
+                      className="px-3 sm:px-3.5 py-1.5 rounded-[4px] text-[12.5px] font-medium whitespace-nowrap shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-selected:bg-[var(--surface)] aria-selected:text-[var(--text-primary)] aria-selected:font-semibold apple-transition"
                     >
                       {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
+                    </TabsTab>
+                  ))}
+                </TabsList>
+              </Tabs>
 
               {addingGroup ? (
                 <form
@@ -554,18 +538,10 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                   );
                 }
 
-                const groupAssigned = allGroupCats.reduce(
-                  (s, c) => s + (currentMonthData.categories[c.id]?.assigned ?? 0),
-                  0,
-                );
-                const groupActivity = allGroupCats.reduce(
-                  (s, c) => s + (currentMonthData.categories[c.id]?.activity ?? 0),
-                  0,
-                );
-                const groupAvailable = allGroupCats.reduce(
-                  (s, c) => s + (currentMonthData.categories[c.id]?.available ?? 0),
-                  0,
-                );
+                const groupTotals = budgetMetrics.groupTotals[group.id];
+                const groupAssigned = groupTotals?.assignedCents ?? 0;
+                const groupActivity = groupTotals?.activityCents ?? 0;
+                const groupAvailable = groupTotals?.availableCents ?? 0;
 
                 const isPinnedIncome = !!group.isIncomeGroup;
                 const isHighlighted = highlightedGroupId === group.id;
@@ -648,7 +624,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                         setDragOverCatId(null);
                         setDragOverGroupDropId(null);
                       }}
-                      className={`rounded-[22px] apple-card overflow-hidden apple-transition ${
+                      className={`rounded-[6px] surface-card overflow-hidden apple-transition ${
                         isGroupDragging ? 'opacity-50 scale-[0.99]' : ''
                       } ${
                         isHighlighted || isCatGroupDropTarget
@@ -691,7 +667,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                                   renameCategoryGroup(group.id, renameGroupDraft);
                                   setRenamingGroupId(null);
                                 }}
-                                className="px-2.5 py-0.5 rounded-lg bg-[var(--surface-nested)] border border-[var(--accent)] font-display font-semibold text-[15px] text-[var(--text-primary)] focus:outline-none"
+                                className="px-2.5 py-0.5 rounded-[6px] bg-[var(--surface-nested)] border border-[var(--accent)] font-display font-semibold text-[15px] text-[var(--text-primary)] focus:outline-none"
                               />
                             </form>
                           ) : (
@@ -765,10 +741,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                           const schedInViewedMonth = Boolean(
                             linkedSched && linkedSched.nextDate.slice(0, 7) <= selectedMonth,
                           );
-                          const schedAmount = linkedSched ? Math.abs(linkedSched.amount) : 0;
-                          const schedShortfall = schedInViewedMonth
-                            ? Math.max(0, schedAmount - Math.max(0, comp.available))
-                            : 0;
+                          const rowMetrics = budgetMetrics.categoryRows[cat.id];
                           const ccHealth = cat.isCreditCardPayment
                             ? computeCreditCardHealth(comp.creditCardBalance ?? 0, comp.available)
                             : null;
@@ -791,7 +764,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                             dueLabel = `Due ${formatOrdinalDay(cat.dueDay)}`;
                           }
 
-                          const neededCents = Math.max(comp.targetUnderfunded, schedShortfall);
+                          const neededCents = rowMetrics?.neededCents ?? comp.targetUnderfunded;
 
                           let contextualCue: { text: string; className: string } | null = null;
                           if (!cat.isCreditCardPayment && neededCents > 0) {
@@ -830,19 +803,14 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                             availPillClass = 'text-[var(--positive)] bg-[var(--positive-bg)]';
                           }
 
-                          const poolCents = Math.max(0, comp.carryover + comp.assigned);
-                          const spentOutCents = Math.max(0, -comp.activity);
+                          const poolCents = rowMetrics?.poolCents ?? 0;
+                          const spentOutCents = rowMetrics?.spentOutCents ?? 0;
                           const showMicroBar = !cat.isCreditCardPayment && (poolCents > 0 || spentOutCents > 0);
-                          let barFillPct = 0;
-                          if (poolCents > 0) {
-                            barFillPct = Math.min(100, Math.round((spentOutCents / poolCents) * 100));
-                          } else if (spentOutCents > 0) {
-                            barFillPct = 100;
-                          }
+                          const barFillBps = rowMetrics?.barFillBps ?? 0;
                           let barToneClass = 'bg-[var(--positive)]/75';
                           if (comp.overspendingType === 'cash') {
                             barToneClass = 'bg-[var(--danger)]';
-                          } else if (comp.overspendingType === 'credit' || barFillPct >= 88) {
+                          } else if (comp.overspendingType === 'credit' || barFillBps >= 8800) {
                             barToneClass = 'bg-[var(--warning)]';
                           }
 
@@ -913,7 +881,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                                   >
                                     <GripVertical className="w-3.5 h-3.5" />
                                   </span>
-                                  <span className="w-7 h-7 rounded-[8px] bg-[var(--surface-nested)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
+                                  <span className="w-7 h-7 rounded-[4px] bg-[var(--surface-nested)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
                                     {cat.isCreditCardPayment ? (
                                       <CreditCard className="w-[15px] h-[15px] stroke-[1.8]" />
                                     ) : (
@@ -935,7 +903,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                                       <div className="mt-1.5 h-[2.5px] w-24 sm:w-28 rounded-full bg-[var(--control-bg)] overflow-hidden">
                                         <div
                                           className={`h-full rounded-full apple-transition ${barToneClass}`}
-                                          style={{ width: `${Math.max(spentOutCents > 0 ? 4 : 0, barFillPct)}%` }}
+                                          style={{ width: bpsToCssPercent(Math.max(spentOutCents > 0 ? 400 : 0, barFillBps)) }}
                                         />
                                       </div>
                                     )}
@@ -958,7 +926,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                                       else if (e.key === 'Escape') setEditingAssignedCatId(null);
                                     }}
                                     placeholder="0.00"
-                                    className="w-full max-w-[110px] ml-auto px-2.5 py-1 text-right rounded-lg bg-[var(--surface-nested)] border border-[var(--accent)] font-mono-num text-[13.5px] font-medium text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25"
+                                    className="w-full max-w-[110px] ml-auto px-2.5 py-1 text-right rounded-[6px] bg-[var(--surface-nested)] border border-[var(--accent)] font-mono-num text-[13.5px] font-medium text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25"
                                   />
                                 ) : (
                                   <button
@@ -968,7 +936,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                                       setSelectedCategoryId(cat.id);
                                       startEditingAssigned(cat, comp.assigned);
                                     }}
-                                    className="px-2 py-1 -mr-2 rounded-lg font-mono-num text-[13.5px] sm:text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-nested)] apple-transition"
+                                    className="px-2 py-1 -mr-2 rounded-[6px] font-mono-num text-[13.5px] sm:text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-nested)] apple-transition"
                                     title="Click to edit (supports +50, -20, 400/2)"
                                   >
                                     {formatCents(comp.assigned)}
@@ -976,9 +944,24 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                                 )}
                               </div>
 
-                              {/* Activity (hidden on narrow mobile) */}
-                              <div className="hidden sm:block text-right font-mono-num text-[13.5px] text-[var(--text-secondary)]">
-                                {formatCents(comp.activity)}
+                              {/* Activity (hidden on narrow mobile, opens DrillDownDrawer) */}
+                              <div className="hidden sm:block text-right">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openDrillDown({
+                                      scope: 'category',
+                                      title: cat.name,
+                                      month: selectedMonth,
+                                      categoryId: cat.id,
+                                    });
+                                  }}
+                                  className="px-1.5 py-0.5 -mr-1.5 rounded-[4px] font-mono-num text-[13.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-nested)] apple-transition"
+                                  title="Inspect category transactions"
+                                >
+                                  {formatCents(comp.activity)}
+                                </button>
                               </div>
 
                               {/* Available Pill (Click to Move Money) */}
@@ -1034,7 +1017,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                               value={newCatName}
                               onChange={(e) => setNewCatName(e.target.value)}
                               onKeyDown={(e) => e.key === 'Escape' && setAddingCatGroupId(null)}
-                              className="flex-1 max-w-xs px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--accent)] text-[13px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25"
+                              className="flex-1 max-w-xs px-3 py-1.5 rounded-[6px] bg-[var(--surface)] border border-[var(--accent)] text-[13px] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/25"
                             />
                             <button
                               type="submit"
@@ -1114,7 +1097,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                     setDraggedGroupId(null);
                     setDragOverGroup(null);
                   }}
-                  className="h-14 rounded-[16px] border-2 border-dashed border-[var(--accent)]/45 bg-[var(--accent-soft)]/40 flex items-center justify-center text-[13px] font-medium text-[var(--accent)] apple-transition"
+                  className="h-14 rounded-[6px] border-2 border-dashed border-[var(--accent)]/45 bg-[var(--accent-soft)]/40 flex items-center justify-center text-[13px] font-medium text-[var(--accent)] apple-transition"
                 >
                   Drop here to move to bottom
                 </div>
@@ -1126,7 +1109,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
                   (g) => state.categories.filter((c) => c.groupId === g.id && filterCategory(c, g))
                     .length === 0,
                 ) && (
-                  <div className="rounded-[20px] apple-card py-14 px-4 text-center">
+                  <div className="rounded-[6px] surface-card py-14 px-4 text-center">
                     <CheckCircle2 className="w-8 h-8 text-[var(--positive)] mx-auto mb-2 opacity-90" />
                     <p className="text-[14.5px] font-semibold text-[var(--text-primary)]">
                       No categories match &ldquo;
@@ -1158,31 +1141,34 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
       </div>
 
       {/* Mobile / Narrow Viewport Inspector Drawer */}
-      {inspectorOpen && (
-        <div className="fixed inset-0 z-40 xl:hidden flex justify-end">
-          <button
-            type="button"
-            aria-label="Close inspector"
-            className="fixed inset-0 bg-black/35 dark:bg-black/60 backdrop-blur-sm cursor-default"
-            onClick={onCloseInspector}
+      <Drawer
+        open={inspectorOpen}
+        onOpenChange={(open) => {
+          if (!open) onCloseInspector();
+        }}
+        side="right"
+      >
+        <DrawerBackdrop className="fixed inset-0 z-40 xl:hidden bg-black/35 dark:bg-black/60 backdrop-blur-sm transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0" />
+        <DrawerContent className="fixed inset-y-0 right-0 z-50 xl:hidden w-full max-w-[364px] h-full overflow-y-auto bg-[var(--canvas)] border-l border-[var(--border)] rounded-l-[8px] shadow-[var(--shadow-sheet)] p-4 outline-none">
+          <DrawerTitle className="sr-only">Budget Inspector</DrawerTitle>
+          <DrawerDescription className="sr-only">
+            Monthly category summary, goals, and quick assign controls.
+          </DrawerDescription>
+          <BudgetInspector
+            onOpenMoveMoney={(fromId, toId, amountCents) => setMoveMoneyState({ fromId, toId, amountCents })}
+            onJumpToGroup={(id) => {
+              onCloseInspector();
+              handleJumpToGroup(id);
+            }}
+            onOpenPaydayRitual={() => {
+              onCloseInspector();
+              setPaydayOpen(true);
+            }}
+            activeGroupId={highlightedGroupId}
+            onClose={onCloseInspector}
           />
-          <div className="relative z-10 w-full max-w-[364px] h-full overflow-y-auto bg-[var(--canvas)] p-4 shadow-2xl">
-            <BudgetInspector
-              onOpenMoveMoney={(fromId, toId, amountCents) => setMoveMoneyState({ fromId, toId, amountCents })}
-              onJumpToGroup={(id) => {
-                onCloseInspector();
-                handleJumpToGroup(id);
-              }}
-              onOpenPaydayRitual={() => {
-                onCloseInspector();
-                setPaydayOpen(true);
-              }}
-              activeGroupId={highlightedGroupId}
-              onClose={onCloseInspector}
-            />
-          </div>
-        </div>
-      )}
+        </DrawerContent>
+      </Drawer>
 
       {/* Move Money Modal */}
       {moveMoneyState && (

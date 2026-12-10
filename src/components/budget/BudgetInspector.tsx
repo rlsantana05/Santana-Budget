@@ -1,12 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+} from '@ui-sdk/react/select';
+import { Tabs, TabsList, TabsTab } from '@ui-sdk/react/tabs';
+import {
   AlertCircle,
   AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowRightLeft,
   ArrowUp,
+  Check,
   CheckCircle2,
+  ChevronDown,
   CreditCard,
   GripVertical,
   Lock,
@@ -19,6 +31,7 @@ import {
 import { useBudget } from '../../store/BudgetContext';
 import { confirmAction } from '../ConfirmDialog';
 import {
+  computeBudgetInspectorMetrics,
   computeCreditCardHealth,
   estimateDebtPayoffMonths,
   inferCategoryTier,
@@ -65,7 +78,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
     autoAssignLastMonthAssigned,
     autoAssignLastMonthSpent,
     resetAssigned,
-    setAssigned,
+    addCategoryPaydownAssignment,
     updateAccountSettings,
     updateCategory,
     deleteCategory,
@@ -84,19 +97,11 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
     : null;
   const catComputed = selectedCat ? currentMonthData.categories[selectedCat.id] : null;
 
-  const prevMonthKey = addMonths(selectedMonth, -1);
-  const prevMonthData = allMonths[prevMonthKey];
-  const prevAssigned = selectedCat
-    ? state.assignments[prevMonthKey]?.[selectedCat.id] ?? 0
-    : Object.values(state.assignments[prevMonthKey] ?? {}).reduce((s, v) => s + v, 0);
-  const prevSpent = selectedCat
-    ? Math.max(0, -(prevMonthData?.categories[selectedCat.id]?.activity ?? 0))
-    : Object.values(prevMonthData?.categories ?? {})
-      .filter((c) => {
-        const catObj = state.categories.find((x) => x.id === c.categoryId);
-        return catObj && !catObj.isCreditCardPayment;
-      })
-      .reduce((s, c) => s + Math.max(0, -c.activity), 0);
+  const {
+    prevAssignedCents: prevAssigned,
+    prevSpentCents: prevSpent,
+    groupAvailableCents,
+  } = computeBudgetInspectorMetrics(state, allMonths, selectedMonth, selectedCategoryId);
 
   // Target editor local state
   const [editingTarget, setEditingTarget] = useState(false);
@@ -187,7 +192,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
         <HouseholdCfoCard />
 
         {/* Groups & Quick Fill Card */}
-        <div className="rounded-[22px] apple-card p-5 space-y-3.5">
+        <div className="rounded-[6px] surface-card p-5 space-y-3.5">
           <div className="flex items-center justify-between px-0.5">
             <h3 className="font-display font-semibold text-[15px] text-[var(--text-primary)]">
               Groups
@@ -239,11 +244,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
 
           <div className="space-y-0.5 pt-1 border-t border-[var(--border-subtle)]">
             {sortedGroups.map((grp, idx) => {
-              const grpCats = state.categories.filter((c) => c.groupId === grp.id);
-              const grpAvail = grpCats.reduce(
-                (s, c) => s + (currentMonthData.categories[c.id]?.available ?? 0),
-                0,
-              );
+              const grpAvail = groupAvailableCents[grp.id] ?? 0;
               const dotColor = grp.isIncomeGroup
                 ? 'var(--positive)'
                 : GROUP_DOT_COLORS[idx % GROUP_DOT_COLORS.length];
@@ -306,7 +307,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                       setDragOverSummaryGroup(null);
                     }}
                     onClick={() => onJumpToGroup?.(grp.id)}
-                    className={`group/sum w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[10px] text-[13px] apple-transition ${
+                    className={`group/sum w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[4px] text-[13px] apple-transition ${
                       isDragging ? 'opacity-40' : ''
                     } ${
                       isActive
@@ -367,7 +368,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
 
   return (
     <aside className="w-full xl:w-[328px] shrink-0 space-y-4">
-      <div className="rounded-[22px] apple-card p-5 space-y-5">
+      <div className="rounded-[6px] surface-card p-5 space-y-5">
         {/* Back to Summary + Category Actions */}
         <div className="flex items-center justify-between">
           <button
@@ -437,7 +438,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                     setEditingName(false);
                   }
                 }}
-                className="w-full px-2.5 py-1 rounded-lg bg-[var(--surface-nested)] border border-[var(--accent)] font-display font-semibold text-[16px] text-[var(--text-primary)] focus:outline-none"
+                className="w-full px-2.5 py-1 rounded-[6px] bg-[var(--surface-nested)] border border-[var(--accent)] font-display font-semibold text-[16px] text-[var(--text-primary)] focus:outline-none"
               />
             </form>
           ) : (
@@ -466,25 +467,28 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
               <span className="text-[12.5px] font-semibold text-[var(--text-secondary)]">
                 Category Type
               </span>
-              <div className="inline-flex p-[2.5px] rounded-[9px] bg-[var(--control-bg)]">
-                {(['bill', 'goal', 'flex'] as CategoryTier[]).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => updateCategory(selectedCat.id, {
-                      tier: t,
-                      ...(t !== 'bill' ? { dueDay: undefined } : {}),
-                    })}
-                    className={`px-2.5 py-0.5 rounded-[7px] text-[11.5px] font-medium capitalize apple-transition ${
-                      effectiveTier === t
-                        ? 'apple-pill-active text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
+              <Tabs
+                value={effectiveTier}
+                onValueChange={(nextTier) => {
+                  const t = nextTier as CategoryTier;
+                  updateCategory(selectedCat.id, {
+                    tier: t,
+                    ...(t !== 'bill' ? { dueDay: undefined } : {}),
+                  });
+                }}
+              >
+                <TabsList className="inline-flex p-[2px] rounded-[6px] bg-[var(--control-bg)]">
+                  {(['bill', 'goal', 'flex'] as CategoryTier[]).map((t) => (
+                    <TabsTab
+                      key={t}
+                      value={t}
+                      className="px-2.5 py-0.5 rounded-[4px] text-[11.5px] font-medium capitalize text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-selected:bg-[var(--surface)] aria-selected:text-[var(--text-primary)] apple-transition"
+                    >
+                      {t}
+                    </TabsTab>
+                  ))}
+                </TabsList>
+              </Tabs>
             </div>
 
             {effectiveTier === 'bill' && (
@@ -510,7 +514,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                         : undefined;
                       updateCategory(selectedCat.id, { tier: 'bill', dueDay: clamped });
                     }}
-                    className="w-20 px-2.5 py-1 rounded-lg bg-[var(--surface-nested)] border border-[var(--border)] font-mono-num text-[12.5px] text-right text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                    className="w-20 px-2.5 py-1 rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border)] font-mono-num text-[12.5px] text-right text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
                 {linkedSchedule && (
@@ -530,7 +534,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
         )}
 
         {/* Balance Breakdown Inset Box */}
-        <div className="p-3.5 rounded-[14px] bg-[var(--surface-nested)] space-y-2">
+        <div className="p-3.5 rounded-[6px] bg-[var(--surface-nested)] space-y-2">
           <div className="flex items-center justify-between text-[12.5px]">
             <span className="text-[var(--text-secondary)]">Rolled Over</span>
             <span className="font-mono-num text-[var(--text-primary)]">
@@ -559,7 +563,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
           </div>
 
           {catComputed.overspendingType === 'cash' && (
-            <div className="mt-2 p-2.5 rounded-xl bg-[var(--danger-bg)] text-[var(--danger)] text-[12px] flex items-start gap-2">
+            <div className="mt-2 p-2.5 rounded-[6px] bg-[var(--danger-bg)] text-[var(--danger)] text-[12px] flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
                 Overdrawn by
@@ -571,7 +575,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
             </div>
           )}
           {catComputed.overspendingType === 'credit' && (
-            <div className="mt-2 p-2.5 rounded-xl bg-[var(--warning-bg)] text-[var(--warning)] text-[12px] flex items-start gap-2">
+            <div className="mt-2 p-2.5 rounded-[6px] bg-[var(--warning-bg)] text-[var(--warning)] text-[12px] flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
                 Unfunded card charge of
@@ -598,10 +602,10 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
 
         {/* Credit Card Debt Coach */}
         {isCC && ccHealth && (
-          <div className="p-3.5 rounded-[14px] bg-[var(--surface-nested)] space-y-2.5 text-[12.5px]">
+          <div className="p-3.5 rounded-[6px] bg-[var(--surface-nested)] space-y-2.5 text-[12.5px]">
             <div className="flex items-center justify-between gap-2">
               <div className="font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
-                <CreditCard className="w-3.5 h-3.5 text-[#AF52DE]" />
+                <CreditCard className="w-3.5 h-3.5 text-[var(--accent)]" />
                 <span>Card Debt Coach</span>
               </div>
               {ccHealth.status === 'paid_in_full' && (
@@ -690,7 +694,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                           updateAccountSettings(linkedCardAccount.id, { cardPaydownTarget: undefined });
                         }
                       }}
-                      className="w-full px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] font-mono-num text-[12.5px]"
+                      className="w-full px-2.5 py-1 rounded-[6px] bg-[var(--surface)] border border-[var(--border)] font-mono-num text-[12.5px]"
                     />
                   </div>
                   <div>
@@ -723,7 +727,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                           });
                         }
                       }}
-                      className="w-full px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] font-mono-num text-[12.5px]"
+                      className="w-full px-2.5 py-1 rounded-[6px] bg-[var(--surface)] border border-[var(--border)] font-mono-num text-[12.5px]"
                     />
                   </div>
                 </div>
@@ -746,7 +750,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setAssigned(selectedMonth, selectedCat.id, catComputed.assigned + monthlyCents)}
+                        onClick={() => addCategoryPaydownAssignment(selectedMonth, selectedCat.id, monthlyCents)}
                         className="w-full py-1.5 px-3 rounded-full text-[12px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)] hover:opacity-85 apple-transition"
                       >
                         + Add
@@ -786,14 +790,14 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingTarget(true)}
-                className="w-full py-2.5 px-3 rounded-[12px] bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] text-[12.5px] font-semibold text-[var(--accent)] apple-transition"
+                className="w-full py-2.5 px-3 rounded-[6px] bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] text-[12.5px] font-semibold text-[var(--accent)] apple-transition"
               >
                 + Set a Goal
               </button>
             )}
 
             {!editingTarget && selectedCat.target && (
-              <div className="p-3.5 rounded-[14px] bg-[var(--surface-nested)] space-y-2.5">
+              <div className="p-3.5 rounded-[6px] bg-[var(--surface-nested)] space-y-2.5">
                 <div className="flex items-center justify-between text-[12.5px]">
                   <span className="text-[var(--text-secondary)]">
                     {selectedCat.target.type === 'monthly_spending' && 'Monthly spending limit'}
@@ -837,17 +841,45 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
             {editingTarget && (
               <form
                 onSubmit={handleSaveTarget}
-                className="p-3.5 rounded-[14px] bg-[var(--surface-nested)] space-y-3"
+                className="p-3.5 rounded-[6px] bg-[var(--surface-nested)] space-y-3"
               >
-                <select
+                <Select
                   value={targetType}
-                  onChange={(e) => setTargetType(e.target.value as TargetType)}
-                  className="w-full px-2.5 py-2 rounded-lg bg-[var(--surface)] border border-[var(--border-strong)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  onValueChange={(val) => {
+                    if (val) setTargetType(val as TargetType);
+                  }}
                 >
-                  <option value="monthly_spending">Spend up to each month</option>
-                  <option value="monthly_savings">Save a set amount each month</option>
-                  <option value="balance_by_date">Save a total by a date</option>
-                </select>
+                  <SelectTrigger
+                    aria-label="Goal type"
+                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-[6px] bg-[var(--surface)] border border-[var(--border-strong)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  >
+                    <SelectValue />
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--text-tertiary)] shrink-0" />
+                  </SelectTrigger>
+                  <SelectContent className="z-50 rounded-[6px] bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-sheet)] p-1 text-[12.5px]">
+                    <SelectItem
+                      value="monthly_spending"
+                      className="flex items-center justify-between px-2.5 py-1.5 rounded-[4px] cursor-pointer text-[var(--text-primary)] data-highlighted:bg-[var(--row-hover)] outline-none"
+                    >
+                      <SelectItemText>Spend up to each month</SelectItemText>
+                      <SelectItemIndicator><Check className="w-3.5 h-3.5 text-[var(--accent)]" /></SelectItemIndicator>
+                    </SelectItem>
+                    <SelectItem
+                      value="monthly_savings"
+                      className="flex items-center justify-between px-2.5 py-1.5 rounded-[4px] cursor-pointer text-[var(--text-primary)] data-highlighted:bg-[var(--row-hover)] outline-none"
+                    >
+                      <SelectItemText>Save a set amount each month</SelectItemText>
+                      <SelectItemIndicator><Check className="w-3.5 h-3.5 text-[var(--accent)]" /></SelectItemIndicator>
+                    </SelectItem>
+                    <SelectItem
+                      value="balance_by_date"
+                      className="flex items-center justify-between px-2.5 py-1.5 rounded-[4px] cursor-pointer text-[var(--text-primary)] data-highlighted:bg-[var(--row-hover)] outline-none"
+                    >
+                      <SelectItemText>Save a total by a date</SelectItemText>
+                      <SelectItemIndicator><Check className="w-3.5 h-3.5 text-[var(--accent)]" /></SelectItemIndicator>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
 
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] font-mono-num text-[13px]">
@@ -859,17 +891,45 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                     placeholder="500.00"
                     value={targetAmount}
                     onChange={(e) => setTargetAmount(e.target.value)}
-                    className="w-full pl-6 pr-3 py-2 rounded-lg bg-[var(--surface)] border border-[var(--border-strong)] font-mono-num text-[13px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                    className="w-full pl-6 pr-3 py-2 rounded-[6px] bg-[var(--surface)] border border-[var(--border-strong)] font-mono-num text-[13px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
 
                 {targetType === 'balance_by_date' && (
-                  <input
-                    type="month"
+                  <Select
                     value={targetMonth}
-                    onChange={(e) => setTargetMonth(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-lg bg-[var(--surface)] border border-[var(--border-strong)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
-                  />
+                    onValueChange={(val) => {
+                      if (val) setTargetMonth(val);
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label="Target month"
+                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-[6px] bg-[var(--surface)] border border-[var(--border-strong)] text-[12.5px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                    >
+                      <SelectValue>
+                        {formatMonthLabel(targetMonth, 'long')}
+                      </SelectValue>
+                      <ChevronDown className="w-3.5 h-3.5 text-[var(--text-tertiary)] shrink-0" />
+                    </SelectTrigger>
+                    <SelectContent className="z-50 max-h-56 overflow-y-auto rounded-[6px] bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-sheet)] p-1 text-[12.5px]">
+                      {Array.from({ length: 36 }, (_, idx) => addMonths(selectedMonth, idx))
+                        .concat(
+                          Array.from({ length: 36 }, (_, idx) => addMonths(selectedMonth, idx)).includes(targetMonth)
+                            ? []
+                            : [targetMonth],
+                        )
+                        .map((mKey) => (
+                          <SelectItem
+                            key={mKey}
+                            value={mKey}
+                            className="flex items-center justify-between px-2.5 py-1.5 rounded-[4px] cursor-pointer text-[var(--text-primary)] data-highlighted:bg-[var(--row-hover)] outline-none"
+                          >
+                            <SelectItemText>{formatMonthLabel(mKey, 'long')}</SelectItemText>
+                            <SelectItemIndicator><Check className="w-3.5 h-3.5 text-[var(--accent)]" /></SelectItemIndicator>
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
                 )}
 
                 <div className="flex items-center justify-between pt-1">
@@ -917,7 +977,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
             <button
               type="button"
               onClick={() => autoAssignLastMonthAssigned(selectedMonth, selectedCat.id)}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-[11px] text-[12.5px] bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] apple-transition"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-[4px] text-[12.5px] bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] apple-transition"
             >
               <span className="text-[var(--text-secondary)]">Planned Last Month</span>
               <span className="font-mono-num font-medium text-[var(--text-primary)]">
@@ -927,7 +987,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
             <button
               type="button"
               onClick={() => autoAssignLastMonthSpent(selectedMonth, selectedCat.id)}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-[11px] text-[12.5px] bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] apple-transition"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-[4px] text-[12.5px] bg-[var(--surface-nested)] hover:bg-[var(--control-bg)] apple-transition"
             >
               <span className="text-[var(--text-secondary)]">Spent Last Month</span>
               <span className="font-mono-num font-medium text-[var(--text-primary)]">
@@ -937,7 +997,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
             <button
               type="button"
               onClick={() => resetAssigned(selectedMonth, selectedCat.id)}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-[11px] text-[12.5px] bg-[var(--surface-nested)] text-[var(--text-secondary)] hover:text-[var(--danger)] hover:bg-[var(--danger-bg)] apple-transition"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-[4px] text-[12.5px] bg-[var(--surface-nested)] text-[var(--text-secondary)] hover:text-[var(--danger)] hover:bg-[var(--danger-bg)] apple-transition"
             >
               <span className="flex items-center gap-1.5">
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -962,7 +1022,7 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
             placeholder="Add a note or due date..."
             value={selectedCat.note ?? ''}
             onChange={(e) => updateCategory(selectedCat.id, { note: e.target.value })}
-            className="w-full px-3 py-2 rounded-[12px] bg-[var(--surface-nested)] border border-transparent text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)] focus:bg-[var(--surface)] resize-none apple-transition"
+            className="w-full px-3 py-2 rounded-[6px] bg-[var(--surface-nested)] border border-transparent text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent)] focus:bg-[var(--surface)] resize-none apple-transition"
           />
         </div>
 

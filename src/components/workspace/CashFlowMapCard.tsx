@@ -3,9 +3,15 @@ import {
   AlertCircle, ArrowDown, ArrowRight, FileSpreadsheet, Plus,
 } from 'lucide-react';
 import type { CashFlowMapProps, DrillDownRef } from '../../engine/sduiContract';
-import { bpsToCssPercent, formatBps, formatCents, formatMonthLabel } from '../../utils/format';
+import {
+  bpsToCssPercent,
+  formatBps,
+  formatCents,
+  formatMonthLabel,
+} from '../../utils/format';
 
-export interface CashFlowMapCardProps extends CashFlowMapProps {
+export interface CashFlowMapCardProps {
+  data: CashFlowMapProps;
   activeNodeKey?: string | null;
   loading?: boolean;
   error?: string;
@@ -16,14 +22,7 @@ export interface CashFlowMapCardProps extends CashFlowMapProps {
 }
 
 export const CashFlowMapCard: React.FC<CashFlowMapCardProps> = ({
-  month,
-  totalIncomeCents,
-  totalAllocatedCents,
-  totalSpentCents,
-  unallocatedCents,
-  shortfallCents,
-  isShortfall,
-  nodes,
+  data,
   activeNodeKey = null,
   loading = false,
   error,
@@ -32,6 +31,16 @@ export const CashFlowMapCard: React.FC<CashFlowMapCardProps> = ({
   onAddPaycheck,
   onImportCsv,
 }) => {
+  const {
+    month,
+    totalIncomeCents,
+    totalAllocatedCents,
+    totalSpentCents,
+    unallocatedCents,
+    shortfallCents,
+    isShortfall,
+    nodes,
+  } = data;
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   if (loading) {
@@ -168,7 +177,6 @@ export const CashFlowMapCard: React.FC<CashFlowMapCardProps> = ({
 
   return (
     <section
-      role="region"
       aria-label="Monthly cash-flow routing map"
       data-sdui-component="cash_flow_map"
       className="surface-card rounded-[6px] p-4 sm:p-5 space-y-4"
