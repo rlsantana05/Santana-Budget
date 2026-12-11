@@ -59,11 +59,11 @@
   --chart-6: #8C8A83;
 
   /* Shape Language Tokens */
-  --radius-table: 4px;
-  --radius-card: 6px;
-  --radius-input: 6px;
-  --radius-drawer: 8px;
-  --radius-sheet-mobile: 12px;
+  --radius-table: 6px;
+  --radius-card: 10px;
+  --radius-input: 8px;
+  --radius-drawer: 12px;
+  --radius-sheet-mobile: 16px;
   --radius-pill: 9999px;
 
   /* Flat Cards, Overlay-Only Shadows */

@@ -445,7 +445,7 @@ export const TransactionTriageTable: React.FC<TransactionTriageTableViewProps> =
       aria-label={title}
       onKeyDown={!enableGlobalShortcuts ? (e) => handleTriageKeyDown(e.nativeEvent) : undefined}
       data-sdui-component="transaction_triage_table"
-      className="surface-card rounded-[4px] overflow-hidden outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)]"
+      className="surface-card rounded-[10px] overflow-hidden outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)]"
     >
       {/* Screen Reader Triage Announcements */}
       <div className="sr-only" aria-live="polite">
@@ -520,23 +520,23 @@ export const TransactionTriageTable: React.FC<TransactionTriageTableViewProps> =
           >
             <TabsList
               aria-label="Triage queue tabs"
-              className="inline-flex items-center p-[2px] rounded-full bg-[var(--control-bg)]"
+              className="inline-flex items-center p-1 rounded-full bg-[var(--control-bg)]"
             >
               <TabsTab
                 value="unreviewed"
-                className="px-3 py-1 rounded-full text-[12px] font-medium text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
+                className="inline-flex items-center justify-center min-h-[28px] px-3 py-1 rounded-full text-[12px] font-medium leading-none text-center text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
               >
                 {`Unreviewed (${summary.unreviewedCount})`}
               </TabsTab>
               <TabsTab
                 value="all"
-                className="px-3 py-1 rounded-full text-[12px] font-medium text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
+                className="inline-flex items-center justify-center min-h-[28px] px-3 py-1 rounded-full text-[12px] font-medium leading-none text-center text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
               >
                 {`All (${summary.totalCount})`}
               </TabsTab>
               <TabsTab
                 value="uncategorized"
-                className="px-3 py-1 rounded-full text-[12px] font-medium text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
+                className="inline-flex items-center justify-center min-h-[28px] px-3 py-1 rounded-full text-[12px] font-medium leading-none text-center text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
               >
                 {`Uncategorized (${summary.uncategorizedCount})`}
               </TabsTab>

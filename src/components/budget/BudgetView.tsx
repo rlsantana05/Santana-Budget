@@ -462,13 +462,13 @@ export const BudgetView: React.FC<BudgetViewProps> = ({ inspectorOpen, onCloseIn
               >
                 <TabsList
                   aria-label="Filter categories"
-                  className="max-w-full overflow-x-auto inline-flex items-center p-[3px] rounded-[6px] bg-[var(--control-bg)]"
+                  className="max-w-full overflow-x-auto inline-flex items-center p-1 rounded-full bg-[var(--control-bg)]"
                 >
                   {filterTabs.map((tab) => (
                     <TabsTab
                       key={tab.id}
                       value={tab.id}
-                      className="px-3 sm:px-3.5 py-1.5 rounded-[4px] text-[12.5px] font-medium whitespace-nowrap shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-selected:bg-[var(--surface)] aria-selected:text-[var(--text-primary)] aria-selected:font-semibold apple-transition"
+                      className="inline-flex items-center justify-center min-h-[28px] px-3 sm:px-3.5 py-1 rounded-full text-[12.5px] font-medium leading-none whitespace-nowrap shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
                     >
                       {tab.label}
                     </TabsTab>

@@ -177,13 +177,13 @@ export const ReportsView: React.FC = () => {
           >
             <TabsList
               aria-label="Report views"
-              className="max-w-full overflow-x-auto inline-flex items-center p-[3px] rounded-full bg-[var(--control-bg)] self-start"
+              className="max-w-full overflow-x-auto inline-flex items-center p-1 rounded-full bg-[var(--control-bg)] self-start"
             >
               {reportTabs.map((t) => (
                 <TabsTab
                   key={t.id}
                   value={t.id}
-                  className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-full text-[12.5px] font-medium whitespace-nowrap shrink-0 text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[30px] px-3 sm:px-3.5 py-1.5 rounded-full text-[12.5px] font-medium leading-none whitespace-nowrap shrink-0 text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
                 >
                   {t.icon}
                   <span className="sm:hidden">{t.shortLabel}</span>
@@ -209,13 +209,13 @@ export const ReportsView: React.FC = () => {
             >
               <TabsList
                 aria-label="Report timeframe"
-                className="inline-flex items-center p-[3px] rounded-full bg-[var(--control-bg)] self-start"
+                className="inline-flex items-center p-1 rounded-full bg-[var(--control-bg)] self-start"
               >
                 {timeframeOptions.map((tf) => (
                   <TabsTab
                     key={tf.id}
                     value={tf.id}
-                    className="px-3 py-1.5 rounded-full text-[12px] font-semibold text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:shadow-[var(--shadow-pill)] apple-transition"
+                    className="inline-flex items-center justify-center min-h-[28px] px-3 py-1 rounded-full text-[12px] font-semibold leading-none text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:shadow-[var(--shadow-pill)] apple-transition"
                   >
                     {tf.label}
                   </TabsTab>

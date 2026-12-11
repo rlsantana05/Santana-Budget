@@ -477,12 +477,12 @@ export const BudgetInspector: React.FC<BudgetInspectorProps> = ({
                   });
                 }}
               >
-                <TabsList className="inline-flex p-[2px] rounded-[6px] bg-[var(--control-bg)]">
+                <TabsList className="inline-flex items-center p-1 rounded-full bg-[var(--control-bg)]">
                   {(['bill', 'goal', 'flex'] as CategoryTier[]).map((t) => (
                     <TabsTab
                       key={t}
                       value={t}
-                      className="px-2.5 py-0.5 rounded-[4px] text-[11.5px] font-medium capitalize text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-selected:bg-[var(--surface)] aria-selected:text-[var(--text-primary)] apple-transition"
+                      className="inline-flex items-center justify-center min-h-[24px] px-2.5 py-1 rounded-full text-[11.5px] font-medium leading-none capitalize text-[var(--text-secondary)] hover:text-[var(--text-primary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
                     >
                       {t}
                     </TabsTab>

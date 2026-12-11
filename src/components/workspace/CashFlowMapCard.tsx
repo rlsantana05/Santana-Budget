@@ -48,7 +48,7 @@ export const CashFlowMapCard: React.FC<CashFlowMapCardProps> = ({
       <section
         aria-label="Monthly cash-flow routing map"
         aria-busy="true"
-        className="surface-card rounded-[6px] p-4 sm:p-5 min-h-[196px] space-y-4"
+        className="surface-card rounded-[10px] p-4 sm:p-5 min-h-[196px] space-y-4"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="h-4 w-44 rounded-[4px] bg-[var(--control-bg)] animate-pulse" />
@@ -56,7 +56,7 @@ export const CashFlowMapCard: React.FC<CashFlowMapCardProps> = ({
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {['s1', 's2', 's3', 's4'].map((k) => (
-            <div key={k} className="h-[112px] rounded-[6px] bg-[var(--control-bg)] animate-pulse" />
+            <div key={k} className="h-[112px] rounded-[8px] bg-[var(--control-bg)] animate-pulse" />
           ))}
         </div>
       </section>
@@ -67,7 +67,7 @@ export const CashFlowMapCard: React.FC<CashFlowMapCardProps> = ({
     return (
       <section
         aria-label="Monthly cash-flow routing map"
-        className="surface-card rounded-[6px] border-[var(--danger)] p-4 sm:p-5 flex items-center justify-between gap-3 flex-wrap"
+        className="surface-card rounded-[10px] border-[var(--danger)] p-4 sm:p-5 flex items-center justify-between gap-3 flex-wrap"
       >
         <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--danger)]">
           <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -116,7 +116,7 @@ export const CashFlowMapCard: React.FC<CashFlowMapCardProps> = ({
         onBlur={() => setHoveredKey((curr) => (curr === node.key ? null : curr))}
         onClick={() => onDrillDown?.(node.drillDownRef)}
         aria-label={`${node.label}: ${formatCents(node.allocatedCents)} planned, ${formatCents(node.spentCents)} spent, ${formatCents(node.remainingCents)} remaining. Inspect line items.`}
-        className={`text-left w-full rounded-[6px] p-3.5 border apple-transition flex flex-col justify-between gap-2.5 min-h-[112px] ${
+        className={`text-left w-full rounded-[8px] p-3.5 border apple-transition flex flex-col justify-between gap-2.5 min-h-[112px] ${
           isHot
             ? 'bg-[var(--row-hover)] border-[var(--accent)]'
             : 'bg-[var(--surface-nested)] border-[var(--border)] hover:border-[var(--border-strong)]'
@@ -179,7 +179,7 @@ export const CashFlowMapCard: React.FC<CashFlowMapCardProps> = ({
     <section
       aria-label="Monthly cash-flow routing map"
       data-sdui-component="cash_flow_map"
-      className="surface-card rounded-[6px] p-4 sm:p-5 space-y-4"
+      className="surface-card rounded-[10px] p-4 sm:p-5 space-y-4"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">

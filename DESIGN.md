@@ -267,11 +267,11 @@ Shape is strictly bifurcated between **crisp analytical containers** (`4px–8px
 
 | Token | Value | Applied To |
 | :--- | :--- | :--- |
-| `--radius-table` | `4px` | Data tables, transaction rows, ledger wrappers, compact status tags, keyboard shortcut keycaps |
-| `--radius-card` | `6px` | `action_card`, `metric_block`, `cash_flow_map` nodes, `what_if_simulator`, nested summary wells |
-| `--radius-input` | `6px` | Text inputs, `SelectTrigger`, `DatePickerField` input box, search fields |
-| `--radius-drawer` | `8px` | Desktop `drill_down_drawer` (`rounded-l-[8px]`), `AppDialog` desktop surface, `PopoverContent` / `SelectContent` |
-| `--radius-sheet-mobile` | `12px` | Mobile bottom-sheet top corners (`rounded-t-[12px]`) for `DrawerContent` and `AppDialog` |
+| `--radius-table` | `6px` | Data tables, transaction rows, ledger wrappers, compact status tags, keyboard shortcut keycaps |
+| `--radius-card` | `10px` | `action_card`, `metric_block`, `cash_flow_map` nodes, `what_if_simulator`, nested summary wells |
+| `--radius-input` | `8px` | Text inputs, `SelectTrigger`, `DatePickerField` input box, search fields |
+| `--radius-drawer` | `12px` | Desktop `drill_down_drawer` (`rounded-l-[12px]`), `AppDialog` desktop surface, `PopoverContent` / `SelectContent` |
+| `--radius-sheet-mobile` | `16px` | Mobile bottom-sheet top corners (`rounded-t-[16px]`) for `DrawerContent` and `AppDialog` |
 | `--radius-pill` | `9999px` | Primary CTA buttons, secondary pill buttons, interactive filter chips, active view tabs, `Switch` track, `SliderThumb` |
 
 ### 5.2 Surface & Elevation Rules

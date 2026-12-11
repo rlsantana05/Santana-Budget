@@ -67,7 +67,7 @@ export const WhatIfSimulatorCard: React.FC<WhatIfSimulatorCardProps> = ({
       <section
         aria-label="What-If simulator"
         aria-busy="true"
-        className="surface-card rounded-[6px] p-4 sm:p-5 min-h-[236px] space-y-4"
+        className="surface-card rounded-[10px] p-4 sm:p-5 min-h-[236px] space-y-4"
       >
         <div className="h-4 w-40 rounded-[4px] bg-[var(--control-bg)] animate-pulse" />
         <div className="h-9 w-full rounded-full bg-[var(--control-bg)] animate-pulse" />
@@ -80,7 +80,7 @@ export const WhatIfSimulatorCard: React.FC<WhatIfSimulatorCardProps> = ({
     return (
       <section
         aria-label="What-If simulator"
-        className="surface-card rounded-[6px] border-[var(--danger)] p-4 sm:p-5 space-y-3"
+        className="surface-card rounded-[10px] border-[var(--danger)] p-4 sm:p-5 space-y-3"
       >
         <div className="flex items-center justify-between gap-2 text-[13px] font-medium text-[var(--danger)]">
           <span>Simulator unavailable</span>
@@ -176,7 +176,7 @@ export const WhatIfSimulatorCard: React.FC<WhatIfSimulatorCardProps> = ({
     <section
       aria-label="What-If Cash Runway Simulator"
       data-sdui-component="what_if_simulator"
-      className="surface-card rounded-[6px] p-4 sm:p-5 space-y-4"
+      className="surface-card rounded-[10px] p-4 sm:p-5 space-y-4"
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-2.5">
@@ -225,31 +225,31 @@ export const WhatIfSimulatorCard: React.FC<WhatIfSimulatorCardProps> = ({
       >
         <TabsList
           aria-label="Simulation mode"
-          className="grid grid-cols-3 p-[3px] rounded-full bg-[var(--control-bg)]"
+          className="grid grid-cols-3 items-center p-1 rounded-full bg-[var(--control-bg)]"
         >
           <TabsTab
             value="one_time_spend"
-            className="px-2.5 py-1.5 rounded-full text-[11.5px] font-medium text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition truncate"
+            className="flex items-center justify-center min-h-[30px] px-2.5 py-1 rounded-full text-[11.5px] font-medium leading-none text-center text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
           >
-            Spend
+            <span className="truncate">Spend</span>
           </TabsTab>
           <TabsTab
             value="category_pct_cut"
-            className="px-2.5 py-1.5 rounded-full text-[11.5px] font-medium text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition truncate"
+            className="flex items-center justify-center min-h-[30px] px-2.5 py-1 rounded-full text-[11.5px] font-medium leading-none text-center text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
           >
-            Cut Category %
+            <span className="truncate">Cut Category %</span>
           </TabsTab>
           <TabsTab
             value="income_delta"
-            className="px-2.5 py-1.5 rounded-full text-[11.5px] font-medium text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition truncate"
+            className="flex items-center justify-center min-h-[30px] px-2.5 py-1 rounded-full text-[11.5px] font-medium leading-none text-center text-[var(--text-secondary)] data-selected:bg-[var(--surface-elevated)] data-selected:text-[var(--text-primary)] data-selected:font-semibold data-selected:shadow-[var(--shadow-pill)] apple-transition"
           >
-            Income
+            <span className="truncate">Income</span>
           </TabsTab>
         </TabsList>
       </Tabs>
 
       {isEmptyCash ? (
-        <div className="rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] p-4 text-center space-y-2.5">
+        <div className="rounded-[8px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] p-4 text-center space-y-2.5">
           <p className="text-[12.5px] text-[var(--text-secondary)]">
             Connect or enter a checking balance to model What-If spending
           </p>
@@ -309,7 +309,7 @@ export const WhatIfSimulatorCard: React.FC<WhatIfSimulatorCardProps> = ({
           {/* @ui-sdk/react/slider inside Field */}
           <div
             data-drawer-no-drag
-            className="rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] p-3.5 space-y-2.5"
+            className="rounded-[8px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] p-3.5 space-y-2.5"
           >
             <Field>
               <Slider
@@ -446,7 +446,7 @@ export const WhatIfSimulatorCard: React.FC<WhatIfSimulatorCardProps> = ({
 
           {/* Projected Metrics Grid */}
           <div className="grid grid-cols-2 gap-2.5 text-[12px]">
-            <div className="rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] px-3 py-2">
+            <div className="rounded-[8px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] px-3 py-2">
               <div className="text-[11px] text-[var(--text-tertiary)]">Runway &amp; 12-Mo Impact</div>
               <div className="font-mono-num font-semibold text-[var(--text-primary)] mt-0.5">
                 {projected.runwayDays}
@@ -469,7 +469,7 @@ export const WhatIfSimulatorCard: React.FC<WhatIfSimulatorCardProps> = ({
               </div>
             </div>
 
-            <div className="rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] px-3 py-2">
+            <div className="rounded-[8px] bg-[var(--surface-nested)] border border-[var(--border-subtle)] px-3 py-2">
               <div className="text-[11px] text-[var(--text-tertiary)]">
                 {baseline.nextPaydayDate ? `After payday (${baseline.nextPaydayDate})` : 'Monthly Net'}
               </div>

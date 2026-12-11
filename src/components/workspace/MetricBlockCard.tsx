@@ -65,7 +65,7 @@ export const MetricBlockCard: React.FC<MetricBlockCardProps> = ({
     return (
       <div
         aria-busy="true"
-        className="surface-card rounded-[6px] p-4 min-h-[104px] flex flex-col justify-between gap-2.5"
+        className="surface-card rounded-[10px] p-4 min-h-[104px] flex flex-col justify-between gap-2.5"
       >
         <div className="h-3 w-24 rounded-[4px] bg-[var(--control-bg)] animate-pulse" />
         <div className="h-7 w-28 rounded-[4px] bg-[var(--control-bg)] animate-pulse" />
@@ -76,7 +76,7 @@ export const MetricBlockCard: React.FC<MetricBlockCardProps> = ({
 
   if (error) {
     return (
-      <div className="surface-card rounded-[6px] border-[var(--danger)] p-4 min-h-[104px] flex flex-col justify-between gap-2">
+      <div className="surface-card rounded-[10px] border-[var(--danger)] p-4 min-h-[104px] flex flex-col justify-between gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[12px] font-medium text-[var(--text-secondary)]">{label}</span>
           <AlertTriangle className="w-3.5 h-3.5 text-[var(--danger)] shrink-0" aria-hidden="true" />
@@ -148,13 +148,13 @@ export const MetricBlockCard: React.FC<MetricBlockCardProps> = ({
 
       <div className="flex items-center gap-2 min-h-[20px] flex-wrap">
         {isCaughtUp && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[11px] font-semibold bg-[var(--positive-bg)] text-[var(--positive)]">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-semibold bg-[var(--positive-bg)] text-[var(--positive)]">
             <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span>All caught up</span>
           </span>
         )}
         {!isCaughtUp && deltaText && (
-          <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[4px] text-[11px] font-semibold font-mono-num ${toneBadgeClass}`}>
+          <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[6px] text-[11px] font-semibold font-mono-num ${toneBadgeClass}`}>
             <ToneIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span>{deltaText}</span>
           </span>

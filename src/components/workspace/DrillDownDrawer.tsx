@@ -221,8 +221,8 @@ export const DrillDownDrawer: React.FC<{
         initialFocus="content"
         className={
           isDesktop
-            ? 'fixed inset-y-0 right-0 z-50 w-[500px] max-w-[92vw] h-full rounded-l-[8px] bg-[var(--surface)] border-l border-[var(--border)] shadow-[var(--shadow-sheet)] flex flex-col outline-none text-[var(--text-primary)]'
-            : 'fixed inset-x-0 bottom-0 z-50 h-[92dvh] max-h-[92dvh] rounded-t-[12px] bg-[var(--surface)] border-t border-[var(--border)] shadow-[var(--shadow-sheet)] flex flex-col outline-none text-[var(--text-primary)]'
+            ? 'fixed inset-y-0 right-0 z-50 w-[500px] max-w-[92vw] h-full rounded-l-[12px] bg-[var(--surface)] border-l border-[var(--border)] shadow-[var(--shadow-sheet)] flex flex-col outline-none text-[var(--text-primary)]'
+            : 'fixed inset-x-0 bottom-0 z-50 h-[92dvh] max-h-[92dvh] rounded-t-[16px] bg-[var(--surface)] border-t border-[var(--border)] shadow-[var(--shadow-sheet)] flex flex-col outline-none text-[var(--text-primary)]'
         }
       >
         {!isDesktop && (
@@ -479,7 +479,7 @@ export const DrillDownDrawer: React.FC<{
               )}
 
               {!splittingTx && payload.items.length > 0 && (
-                <div className="divide-y divide-[var(--border-subtle)] rounded-[4px] border border-[var(--border)] overflow-hidden">
+                <div className="divide-y divide-[var(--border-subtle)] rounded-[8px] border border-[var(--border)] overflow-hidden">
                   {payload.items.map((item) => {
                     const tx = item.transactionId ? txMap.get(item.transactionId) : undefined;
                     const reviewed = tx ? isTransactionReviewed(tx) : true;

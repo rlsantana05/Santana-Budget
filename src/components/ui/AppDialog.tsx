@@ -28,7 +28,7 @@ export const AppDialog: React.FC<AppDialogProps> = ({
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogBackdrop className="fixed inset-0 z-50 bg-black/35 dark:bg-black/65 backdrop-blur-md transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0" />
     <DialogContent
-      className={`fixed inset-x-0 bottom-0 sm:inset-0 sm:m-auto h-fit max-h-[88dvh] flex flex-col w-full sm:w-[calc(100%-2rem)] ${maxWidthClass} rounded-t-[12px] sm:rounded-[8px] bg-[var(--surface)] border-t sm:border border-[var(--border)] shadow-[var(--shadow-sheet)] overflow-hidden text-[var(--text-primary)] outline-none transition-[opacity,transform] duration-150 data-starting-style:opacity-0 data-starting-style:translate-y-4 sm:data-starting-style:translate-y-0 sm:data-starting-style:scale-95 data-ending-style:opacity-0 data-ending-style:translate-y-4 sm:data-ending-style:translate-y-0 sm:data-ending-style:scale-95 ${contentClassName}`}
+      className={`fixed inset-x-0 bottom-0 sm:inset-0 sm:m-auto h-fit max-h-[88dvh] flex flex-col w-full sm:w-[calc(100%-2rem)] ${maxWidthClass} rounded-t-[16px] sm:rounded-[12px] bg-[var(--surface)] border-t sm:border border-[var(--border)] shadow-[var(--shadow-sheet)] overflow-hidden text-[var(--text-primary)] outline-none transition-[opacity,transform] duration-150 data-starting-style:opacity-0 data-starting-style:translate-y-4 sm:data-starting-style:translate-y-0 sm:data-starting-style:scale-95 data-ending-style:opacity-0 data-ending-style:translate-y-4 sm:data-ending-style:translate-y-0 sm:data-ending-style:scale-95 ${contentClassName}`}
     >
       {children}
     </DialogContent>

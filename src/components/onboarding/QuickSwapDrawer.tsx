@@ -173,8 +173,8 @@ export const QuickSwapDrawer: React.FC = () => {
       <DrawerContent
         className={
           isDesktop
-            ? 'fixed inset-y-0 right-0 z-50 w-[500px] max-w-[92vw] h-full rounded-l-[8px] bg-[var(--surface)] border-l border-[var(--border)] shadow-[var(--shadow-sheet)] flex flex-col outline-none text-[var(--text-primary)]'
-            : 'fixed inset-x-0 bottom-0 z-50 h-[92dvh] max-h-[92dvh] rounded-t-[12px] bg-[var(--surface)] border-t border-[var(--border)] shadow-[var(--shadow-sheet)] flex flex-col outline-none text-[var(--text-primary)]'
+            ? 'fixed inset-y-0 right-0 z-50 w-[500px] max-w-[92vw] h-full rounded-l-[12px] bg-[var(--surface)] border-l border-[var(--border)] shadow-[var(--shadow-sheet)] flex flex-col outline-none text-[var(--text-primary)]'
+            : 'fixed inset-x-0 bottom-0 z-50 h-[92dvh] max-h-[92dvh] rounded-t-[16px] bg-[var(--surface)] border-t border-[var(--border)] shadow-[var(--shadow-sheet)] flex flex-col outline-none text-[var(--text-primary)]'
         }
       >
         {!isDesktop && (
@@ -213,7 +213,7 @@ export const QuickSwapDrawer: React.FC = () => {
         <form onSubmit={handleSubmit} className="min-h-0 flex-1 flex flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 space-y-5">
             {/* Live Summary Strip */}
-            <div className="rounded-[6px] bg-[var(--surface-nested)] border border-[var(--border)] p-3.5 grid grid-cols-3 gap-2 text-[12px]">
+            <div className="rounded-[10px] bg-[var(--surface-nested)] border border-[var(--border)] p-3.5 grid grid-cols-3 gap-2 text-[12px]">
               <div>
                 <div className="text-[11px] text-[var(--text-tertiary)]">Starting Cash</div>
                 <div className="font-mono-num text-[14px] font-semibold text-[var(--text-primary)] mt-0.5">
